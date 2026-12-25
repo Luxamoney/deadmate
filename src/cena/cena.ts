@@ -31,13 +31,13 @@ import type { Casa, Cor, Lance, PecaNaCasa } from '../regras/regras';
 import { casaParaPosicao, posicaoParaCasa } from './coordenadas';
 import { enquadrar, FOV, subirImagem } from './enquadramento';
 import type { Modelos } from './modelos';
+import { Nitidez } from './nitidez';
 import type { Toque } from './toque';
 
 const TURQUESA = new Color('#3fd9ff');
 const VERMELHO = new Color('#ff3b2f');
 const DOURADO = new Color('#ffc247');
 
-const nitidezMaxima = () => Math.min(devicePixelRatio, 2);
 const suave = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
 export class Cena {
@@ -54,8 +54,7 @@ export class Cena {
   private movimentoDaCamera = 0;
   private palco: Palco | null = null;
   private duelando = false;
-  /** Nitidez que este aparelho aguentou nos duelos; o tabuleiro parado usa sempre a máxima. */
-  private nitidezDoDuelo = nitidezMaxima();
+  private readonly nitidez = new Nitidez(devicePixelRatio);
 
   private readonly formas: Record<'casa' | 'ponto' | 'anel' | 'moldura', BufferGeometry> = {
     casa: new PlaneGeometry(0.98, 0.98),
@@ -70,7 +69,7 @@ export class Cena {
     private readonly som: Som,
   ) {
     this.renderer = new WebGLRenderer({ canvas: tela, antialias: true, alpha: true });
-    this.renderer.setPixelRatio(nitidezMaxima());
+    this.renderer.setPixelRatio(this.nitidez.tabuleiro);
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
@@ -84,7 +83,7 @@ export class Cena {
     const sol = new DirectionalLight('#ffdcae', 2.6);
     sol.position.set(-6, 11, 3);
     sol.castShadow = true;
-    sol.shadow.mapSize.set(1024, 1024);
+    sol.shadow.mapSize.set(2048, 2048);
     Object.assign(sol.shadow.camera, { left: -6.5, right: 6.5, top: 6.5, bottom: -6.5, near: 2, far: 24 });
     sol.shadow.normalBias = 0.03;
     sol.shadow.radius = 3;
@@ -171,7 +170,7 @@ export class Cena {
     if (vitima && roteiro && this.palco && preferencias.duelos !== 'desligados') {
       const { x, z } = casaParaPosicao(lance.para);
       const outras = [...this.pecas.values()].filter((p) => p !== peca);
-      const combate = { roteiro, cor: lance.cor, atacante: peca, vitima, destino: new Vector3(x, 0, z), outras, aoDerrotar: aoCapturar, aliviar: this.aliviar };
+      const combate = { roteiro, cor: lance.cor, atacante: peca, vitima, destino: new Vector3(x, 0, z), outras, aoDerrotar: aoCapturar, medir: this.medir };
       await this.duelar(this.palco, combate, preferencias, aoDuelar);
       this.trocarPromovido(lance, peca);
       return;
@@ -213,7 +212,7 @@ export class Cena {
       return;
     }
     const outras = [...this.pecas.values()].filter((p) => p !== atacante && p !== rei);
-    const combate = { roteiro: roteiroDoMate(algoz.tipo), cor: algoz.cor, atacante, vitima: rei, destino: atacante.position.clone(), outras, aoDerrotar: () => undefined, aliviar: this.aliviar, deitar };
+    const combate = { roteiro: roteiroDoMate(algoz.tipo), cor: algoz.cor, atacante, vitima: rei, destino: atacante.position.clone(), outras, aoDerrotar: () => undefined, medir: this.medir, deitar };
     await this.duelar(this.palco, combate, preferencias, aoDuelar);
   }
 
@@ -238,9 +237,8 @@ export class Cena {
     if (vez === this.movimentoDaCamera) this.posicionarCamera();
   }
 
-  private readonly aliviar = () => {
-    this.nitidezDoDuelo = Math.max(0.75, this.nitidezDoDuelo * 0.8);
-    this.renderer.setPixelRatio(this.nitidezDoDuelo);
+  private readonly medir = () => {
+    if (this.nitidez.quadro(performance.now())) this.renderer.setPixelRatio(this.nitidez.duelo);
   };
 
   private async duelar(
@@ -252,14 +250,16 @@ export class Cena {
     this.duelando = true;
     this.movimentoDaCamera++;
     this.marcas.visible = false;
-    this.renderer.setPixelRatio(this.nitidezDoDuelo);
+    this.nitidez.comecar();
+    this.renderer.setPixelRatio(this.nitidez.duelo);
     aoDuelar(true);
     try {
       await palco.encenar(combate, preferencias, () => ({ ...this.enquadrar(this.lado), fov: FOV }));
     } finally {
       this.duelando = false;
       this.marcas.visible = true;
-      this.renderer.setPixelRatio(nitidezMaxima());
+      this.nitidez.terminar();
+      this.renderer.setPixelRatio(this.nitidez.tabuleiro);
       if (!combate.deitar) this.grupoPecas.remove(combate.vitima);
       this.posicionarCamera();
       // Mudar a nitidez limpa a tela; desenhar já evita que ela pisque.

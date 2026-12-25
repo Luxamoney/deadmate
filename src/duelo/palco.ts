@@ -1,6 +1,7 @@
 import { Fog, Group, MathUtils, type Mesh, type Object3D, type PerspectiveCamera, PointLight, type Scene, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { subirImagem } from '../cena/enquadramento';
+import { afinarTexturas } from '../cena/modelos';
 import type { Cor } from '../regras/regras';
 import { moldeSemArmas } from './armadura';
 import type { Aura } from './aura';
@@ -60,8 +61,8 @@ export interface Combate {
   vitima: Mesh;
   destino: Vector3;
   outras: Mesh[];
-  /** Chamado quando os quadros estão lentos, para reduzir a nitidez. */
-  aliviar(): void;
+  /** Chamado antes de cada quadro, para ajustar a nitidez ao que o aparelho aguenta. */
+  medir(): void;
   /** Chamada uma vez, quando o derrotado cai ou quando o duelo é pulado. */
   aoDerrotar: () => void;
   /** No xeque-mate, o atacante volta para a casa dele e a peça do rei fica deitada na dela. */
@@ -135,6 +136,7 @@ export class Palco {
     const [cavaleiro, cruzado, rainha, rei] = await Promise.all(
       ['cavaleiro', 'cruzado', 'rainha', 'rei'].map((nome) => new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}modelos/${nome}/${nome}.glb`)),
     );
+    for (const g of [cavaleiro, cruzado, rainha, rei]) afinarTexturas(g!.scene);
     return new Palco(cavaleiro!.scene, cruzado!.scene, rainha!.scene, rei!.scene, cena, camera, desenhar, clarao, som);
   }
 
@@ -223,7 +225,6 @@ export class Palco {
       let tremor = 0;
       let claraoAte = -1;
       let real = 0;
-      let lentos = 0;
       let pousou = false;
       let entraram = false;
       let deitou = false;
@@ -241,13 +242,7 @@ export class Palco {
 
       await this.repetir((dt) => {
         real += dt;
-        // Abaixo de 25 quadros por segundo. Muitos celulares travam em 30 para
-        // poupar bateria, e aí perder nitidez não traria fluidez nenhuma.
-        lentos = dt > 0.04 ? lentos + 1 : Math.max(0, lentos - 0.5);
-        if (lentos >= 5) {
-          lentos = 0;
-          c.aliviar();
-        }
+        c.medir();
         // Depois do golpe final, a cena quase para por um instante.
         const ritmo = pausa > 0 ? dt * CAMERA_LENTA : dt;
         pausa = Math.max(0, pausa - dt);
