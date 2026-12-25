@@ -140,7 +140,33 @@ button:focus-visible {
   white-space: nowrap;
 }
 
+.lado {
+  flex: none;
+  text-align: right;
+}
+
+.relogio {
+  display: block;
+  font: 700 20px/1.2 var(--titulo);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.relogio:empty {
+  display: none;
+}
+
+.relogio.acabando {
+  color: #ff9d8a;
+}
+
+.nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .vez {
+  display: block;
   color: var(--ouro);
   font-size: 13px;
   font-weight: 600;
@@ -201,6 +227,11 @@ button:focus-visible {
   border-color: var(--ouro);
   background: var(--ouro);
   color: #2a1b0e;
+}
+
+.principal:disabled {
+  background: rgb(227 181 101 / 0.25);
+  border-color: transparent;
 }
 
 .discreto {
@@ -282,6 +313,101 @@ button:focus-visible {
 .escolha input:focus-visible + span {
   outline: 2px solid var(--ouro);
   outline-offset: 2px;
+}
+
+.campo {
+  display: block;
+  margin: 0 0 14px;
+  color: var(--cinza);
+  font-size: 13px;
+  text-align: center;
+}
+
+.campo input {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+  background: var(--noite);
+  color: var(--pergaminho);
+  /* Com menos de 16px, o iPhone dá zoom na página ao tocar no campo. */
+  font: 600 16px var(--texto);
+  text-align: center;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.campo input:focus-visible {
+  outline: 2px solid var(--ouro);
+  outline-offset: 1px;
+}
+
+.campo .campo-codigo,
+.codigo {
+  font: 700 26px/1.2 var(--titulo);
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+  text-transform: uppercase;
+}
+
+.campo-codigo::placeholder {
+  color: rgb(241 228 204 / 0.25);
+}
+
+.codigo {
+  display: block;
+  margin: 0 0 16px;
+  padding: 12px 0;
+  border: 1px dashed var(--ouro);
+  border-radius: 10px;
+  color: var(--ouro);
+  font-size: 36px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.janela .ajuda {
+  margin-bottom: 14px;
+  font-size: 14px;
+}
+
+.janela .erro {
+  margin-bottom: 12px;
+  color: #ff9d8a;
+  font-size: 14px;
+}
+
+.janela .recado {
+  margin: -10px 0 14px;
+  color: var(--ouro);
+}
+
+:is(.erro, .recado):empty {
+  display: none;
+}
+
+.pulso {
+  display: block;
+  color: var(--ouro);
+  font-size: 48px;
+  line-height: 1.2;
+  animation: pulso 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes pulso {
+  from {
+    opacity: 0.35;
+    transform: translateY(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulso {
+    animation: none;
+  }
 }
 
 .janela .principal ~ button:not(.discreto) {
@@ -465,4 +591,12 @@ footer {
 
 .abertura p {
   color: var(--cinza);
+}
+
+/* Celular deitado: a janela rola, e o botão principal continua à vista. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .janela[data-tipo='partida'] .principal {
+    position: sticky;
+    bottom: 0;
+  }
 }
