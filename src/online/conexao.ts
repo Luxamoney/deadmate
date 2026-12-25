@@ -22,7 +22,6 @@ export function conectar(): Promise<Conexao> {
 let servicos: { auth: ReturnType<typeof initializeAuth>; db: Database } | null = null;
 
 async function abrir(): Promise<Conexao> {
-  if (!CONFIGURACAO) throw new Error('Firebase não configurado');
   if (!servicos) {
     const app = initializeApp(CONFIGURACAO);
     servicos = { auth: initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] }), db: getDatabase(app) };

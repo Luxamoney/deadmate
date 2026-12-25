@@ -16,7 +16,7 @@
 
 | Escolha do adversário | Os lances possíveis se acendem |
 | :---: | :---: |
-| <img src="imagens/menu.jpg" width="300" alt="Tela inicial com a escolha de adversário, nível e cor das peças"> | <img src="imagens/lances.jpg" width="300" alt="Partida contra o computador, com os lances do cavalo destacados no tabuleiro"> |
+| <img src="imagens/menu.jpg" width="300" alt="Tela inicial com o duelo online: apelido e as opções de buscar oponente, criar sala ou usar um código"> | <img src="imagens/lances.jpg" width="300" alt="Partida contra o computador, com os lances do cavalo destacados no tabuleiro"> |
 
 A mesma página se adapta à tela do computador:
 
@@ -75,7 +75,7 @@ npm install
 npm run dev
 ```
 
-`npm test` roda os testes. `npm run build -- --outDir docs --emptyOutDir` refaz a pasta `docs`, que é o jogo pronto servido pelo GitHub Pages; ela precisa do arquivo vazio `.nojekyll`.
+`npm test` roda os testes. `npm run build -- --outDir docs --emptyOutDir` refaz a pasta `docs`, que é o jogo pronto servido pelo GitHub Pages; o arquivo vazio `.nojekyll`, de que ela precisa, vem de `public`.
 
 O duelo online usa o Firebase Realtime Database, com o acesso protegido por `database.rules.json`. Para testar sem internet, `npx firebase-tools@14 --project demo-deadmate emulators:start` abre o emulador e `VITE_EMULADOR=1 npm run dev` liga o jogo a ele. `npm run test:online` testa as salas e as regras no emulador; precisa do Java.
 

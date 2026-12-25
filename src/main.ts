@@ -6,7 +6,6 @@ import { Som } from './duelo/som';
 import { Oponente } from './ia/oponente';
 import { type Acoes, Interface, mostrarCarregando, mostrarFalha } from './interface/interface';
 import { lerCodigo } from './online/codigo';
-import { CONFIGURACAO } from './online/configuracao';
 import { salaGuardada } from './online/lembranca';
 import type { Saguao, Tela } from './online/saguao';
 import { Partida } from './partida/partida';
@@ -70,7 +69,6 @@ async function iniciar(): Promise<void> {
   let saguao: Saguao | null = null;
   /** O Firebase só é baixado por quem joga online. */
   const abrirSaguao = async (): Promise<Saguao> => {
-    if (!CONFIGURACAO) throw new Error('desligado');
     const { Saguao } = await import('./online/saguao');
     return (saguao ??= new Saguao(partida, telaDoDuelo));
   };
@@ -180,10 +178,7 @@ async function iniciar(): Promise<void> {
   async function abrirPrimeiraTela(): Promise<void> {
     const doLink = lerCodigo(location.search);
     const guardada = salaGuardada();
-    if (!CONFIGURACAO || (!doLink && !guardada)) {
-      interfaceDoJogo.escolherPartida(true, doLink ? explicarFalha(new Error('desligado')) : '');
-      return;
-    }
+    if (!doLink && !guardada) return interfaceDoJogo.escolherPartida(true);
     const este = ++pedido;
     interfaceDoJogo.esperar({ tipo: 'abrindo' });
     try {
@@ -214,7 +209,6 @@ async function iniciar(): Promise<void> {
 
 function explicarFalha(erro: unknown): string {
   const { message } = erro as Error;
-  if (message === 'desligado') return 'O duelo online ainda não foi ligado. Por enquanto, jogue contra o computador.';
   if (message === 'inexistente') return 'Essa sala não existe mais. Confira o código ou peça outro convite.';
   if (message === 'ocupada') return 'Essa sala já tem dois jogadores.';
   return 'Não deu para conectar. Confira a internet e tente de novo.';
