@@ -1,0 +1,468 @@
+:root {
+  color-scheme: dark;
+  --noite: #17110d;
+  --brasa: #6b3a1f;
+  --painel: rgb(30 22 17 / 0.82);
+  --linha: rgb(214 176 112 / 0.28);
+  --ouro: #e3b565;
+  --pergaminho: #f1e4cc;
+  --cinza: #b9a78c;
+  --titulo: 'Palatino Linotype', Palatino, 'Book Antiqua', 'Noto Serif', Georgia, serif;
+  --texto: system-ui, 'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  background: radial-gradient(120% 60% at 50% 58%, var(--brasa), var(--noite) 72%);
+  color: var(--pergaminho);
+  font: 16px/1.4 var(--texto);
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#tela {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+#interface {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+
+#interface > :where(header, footer, .abertura) {
+  width: 100%;
+  max-width: 520px;
+  margin-inline: auto;
+}
+
+button {
+  pointer-events: auto;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+  background: var(--painel);
+  color: var(--pergaminho);
+  font: 600 14px var(--texto);
+  cursor: pointer;
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+button:disabled {
+  color: rgb(241 228 204 / 0.35);
+  cursor: default;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--ouro);
+  outline-offset: 2px;
+}
+
+.placar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 14px 8px 8px;
+  border: 1px solid var(--linha);
+  border-radius: 12px;
+  background: var(--painel);
+}
+
+.placar.ativo {
+  border-color: var(--ouro);
+}
+
+.escudo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 46px;
+  border-radius: 6px 6px 21px 21px;
+  font-size: 24px;
+  line-height: 1;
+}
+
+[data-cor='brancas'] .escudo {
+  background: var(--pergaminho);
+  color: #3a2a1c;
+}
+
+[data-cor='pretas'] .escudo {
+  background: #0d0a08;
+  color: var(--pergaminho);
+  box-shadow: inset 0 0 0 1px var(--linha);
+}
+
+.dados {
+  flex: 1;
+  min-width: 0;
+}
+
+.nome {
+  display: block;
+  font: 700 18px/1.2 var(--titulo);
+}
+
+.capturas {
+  display: block;
+  min-height: 18px;
+  overflow: hidden;
+  transform-origin: left center;
+  color: var(--cinza);
+  font-size: 14px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.vez {
+  color: var(--ouro);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.aviso {
+  margin: 10px 0 0;
+  min-height: 32px;
+  color: #ff9d8a;
+  font: 700 24px/32px var(--titulo);
+  text-align: center;
+  text-shadow: 0 2px 8px #000;
+}
+
+.barra {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.barra button {
+  flex: 1 1 auto;
+  padding-inline: 6px;
+}
+
+.janela {
+  pointer-events: auto;
+  width: min(340px, calc(100vw - 32px));
+  margin: auto;
+  padding: 22px 20px 16px;
+  border: 1px solid var(--ouro);
+  border-radius: 14px;
+  background: #211812;
+  color: var(--pergaminho);
+  text-align: center;
+}
+
+.janela::backdrop {
+  background: rgb(10 7 5 / 0.6);
+}
+
+.janela h2 {
+  margin: 0 0 6px;
+  font: 700 26px/1.2 var(--titulo);
+  text-wrap: balance;
+}
+
+.janela p {
+  margin: 0 0 18px;
+  color: var(--cinza);
+}
+
+.janela button {
+  width: 100%;
+}
+
+.principal {
+  border-color: var(--ouro);
+  background: var(--ouro);
+  color: #2a1b0e;
+}
+
+.discreto {
+  margin-top: 8px;
+  border-color: transparent;
+  background: none;
+}
+
+.opcoes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.opcao {
+  padding: 8px 0 10px;
+  font-size: 13px;
+}
+
+.icone {
+  display: block;
+  font-size: 36px;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.icone.pretas {
+  color: #0d0a08;
+  -webkit-text-stroke: 1px var(--cinza);
+}
+
+.escolha {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+}
+
+.escolha legend {
+  padding: 0 0 6px;
+  color: var(--cinza);
+  font-size: 13px;
+}
+
+.escolha label {
+  position: relative;
+  flex: 1;
+  cursor: pointer;
+}
+
+.escolha input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.escolha span {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 46px;
+  padding: 4px 6px;
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.escolha input:checked + span {
+  border-color: var(--ouro);
+  background: rgb(227 181 101 / 0.16);
+  color: var(--ouro);
+}
+
+.escolha input:focus-visible + span {
+  outline: 2px solid var(--ouro);
+  outline-offset: 2px;
+}
+
+.janela .principal ~ button:not(.discreto) {
+  margin-top: 8px;
+}
+
+.opcao-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  border-bottom: 1px solid var(--linha);
+  text-align: left;
+}
+
+.opcao-linha:last-of-type {
+  margin-bottom: 18px;
+  border-bottom: 0;
+}
+
+.opcao-linha select {
+  min-height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--linha);
+  border-radius: 8px;
+  background: var(--noite);
+  color: inherit;
+  font: inherit;
+}
+
+.opcao-linha input {
+  width: 24px;
+  height: 24px;
+  accent-color: var(--ouro);
+}
+
+header,
+footer {
+  transition: opacity 0.2s;
+}
+
+:is(header, footer)[inert] {
+  opacity: 0;
+}
+
+.pular {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: max(28px, env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+/* Escurece as bordas durante o duelo. */
+.pular {
+  background: radial-gradient(110% 62% at 50% 46%, transparent 55%, rgb(0 0 0 / 0.55));
+}
+
+.pular span {
+  padding: 10px 18px;
+  border: 1px solid var(--linha);
+  border-radius: 999px;
+  background: var(--painel);
+}
+
+.pular:active:not(:disabled) {
+  transform: none;
+}
+
+/* Quadro de impacto: a cena vira tinta em preto e branco, com linhas saindo do golpe. */
+.clarao {
+  position: fixed;
+  inset: 0;
+  -webkit-backdrop-filter: grayscale(1) brightness(1.25) contrast(3.2) invert(1);
+  backdrop-filter: grayscale(1) brightness(1.25) contrast(3.2) invert(1);
+}
+
+.clarao::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-conic-gradient(
+    from 3deg at var(--x) var(--y),
+    #000 0 0.7deg,
+    transparent 0.9deg 6deg,
+    #000 6.2deg 7.6deg,
+    transparent 7.8deg 11deg,
+    #000 11.2deg 11.6deg,
+    transparent 11.8deg 17deg
+  );
+  -webkit-mask: radial-gradient(circle at var(--x) var(--y), transparent 44vmin, #000 84vmin);
+  mask: radial-gradient(circle at var(--x) var(--y), transparent 44vmin, #000 84vmin);
+}
+
+/* Faixa que anuncia a peça derrotada. */
+.faixa {
+  position: fixed;
+  top: max(15%, 124px);
+  left: 50%;
+  width: min(94vw, 460px);
+  translate: -50% 0;
+  color: var(--pergaminho);
+  text-align: center;
+  filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.55));
+  opacity: 0;
+}
+
+.faixa svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.faixa p {
+  margin: -1px 0;
+  padding: 7px 0 11px;
+  background: linear-gradient(90deg, transparent, rgb(18 11 7 / 0.88) 20% 80%, transparent);
+  font: 700 clamp(25px, 8vw, 36px)/1.15 var(--titulo);
+  letter-spacing: 0.01em;
+  text-shadow: 0 0 14px rgb(255 190 92 / 0.6), 0 2px 3px #000;
+}
+
+@media (orientation: landscape) {
+  .faixa {
+    top: 1.5%;
+    width: min(40vw, 420px, 62vh);
+  }
+
+  .faixa p {
+    font-size: clamp(18px, min(3.4vw, 5.4vh), 34px);
+  }
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Tela deitada (celular ou computador): os painéis vão para os lados e o tabuleiro fica no meio. */
+@media (orientation: landscape) {
+  #interface {
+    flex-direction: row;
+    padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  }
+
+  #interface > header,
+  #interface > footer {
+    width: min(26vw, 300px);
+    margin-inline: 0;
+  }
+
+  .base {
+    align-self: flex-end;
+  }
+
+  .barra {
+    flex-direction: column;
+  }
+
+  .barra button {
+    flex: none;
+  }
+
+  .placar {
+    flex-wrap: wrap;
+  }
+}
+
+.abertura {
+  margin: auto;
+  text-align: center;
+}
+
+.abertura h1 {
+  margin: 0;
+  font: 700 44px/1.1 var(--titulo);
+}
+
+.abertura p {
+  color: var(--cinza);
+}

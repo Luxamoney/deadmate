@@ -1,0 +1,115 @@
+import type { Tipo } from '../regras/regras';
+import type { Pose, PoseDupla, PoseMontada, PosePesada, PoseReal, Quadro } from './pose';
+import type { Solta } from './solta';
+import { MATES } from './roteiros/mates';
+import { reiContraBispo } from './roteiros/reiContraBispo';
+import { reiContraCavalo } from './roteiros/reiContraCavalo';
+import { reiContraDama } from './roteiros/reiContraDama';
+import { reiContraPeao } from './roteiros/reiContraPeao';
+import { reiContraTorre } from './roteiros/reiContraTorre';
+import { damaContraBispo } from './roteiros/damaContraBispo';
+import { damaContraCavalo } from './roteiros/damaContraCavalo';
+import { damaContraDama } from './roteiros/damaContraDama';
+import { damaContraPeao } from './roteiros/damaContraPeao';
+import { damaContraTorre } from './roteiros/damaContraTorre';
+import { peaoContraDama } from './roteiros/peaoContraDama';
+import { cavaloContraDama } from './roteiros/cavaloContraDama';
+import { torreContraDama } from './roteiros/torreContraDama';
+import { bispoContraDama } from './roteiros/bispoContraDama';
+import { bispoContraBispo } from './roteiros/bispoContraBispo';
+import { bispoContraCavalo } from './roteiros/bispoContraCavalo';
+import { bispoContraPeao } from './roteiros/bispoContraPeao';
+import { bispoContraTorre } from './roteiros/bispoContraTorre';
+import { cavaloContraBispo } from './roteiros/cavaloContraBispo';
+import { peaoContraBispo } from './roteiros/peaoContraBispo';
+import { torreContraBispo } from './roteiros/torreContraBispo';
+import { cavaloContraCavalo } from './roteiros/cavaloContraCavalo';
+import { cavaloContraPeao } from './roteiros/cavaloContraPeao';
+import { cavaloContraTorre } from './roteiros/cavaloContraTorre';
+import { peaoContraCavalo } from './roteiros/peaoContraCavalo';
+import { peaoContraPeao } from './roteiros/peaoContraPeao';
+import { peaoContraTorre } from './roteiros/peaoContraTorre';
+import { torreContraCavalo } from './roteiros/torreContraCavalo';
+import { torreContraPeao } from './roteiros/torreContraPeao';
+import { torreContraTorre } from './roteiros/torreContraTorre';
+
+type Lado = 'atacante' | 'vitima';
+
+export type Acontecimento =
+  /** Arma contra arma, escudo ou armadura. Sem `ponto`, o contato é onde o outro se defende. */
+  | { em: number; tipo: 'choque'; quem: Lado; ponto?: number; mao?: 'esquerda'; som: 'espada' | 'escudo' | 'armadura' | 'machado' | 'martelo' | 'maca' }
+  | { em: number; tipo: 'golpe'; pausa: number; som?: 'corte' | 'esmagar' }
+  /** Algo pesado bate no chão. */
+  | { em: number; tipo: 'queda'; quem?: Lado; peso?: number; /** Trinca o tabuleiro. */ racha?: true }
+  /** Mais sangue de quem perde, depois do golpe final. `pausa` segura a cena de novo. */
+  | { em: number; tipo: 'jorro'; quantas: number; som?: 'corte' | 'esmagar'; pausa?: number }
+  | { em: number; tipo: 'casco'; quem: Lado }
+  | { em: number; tipo: 'vento' | 'passo' | 'relincho' };
+
+export type Papel =
+  | { quem: 'guerreiro' | 'religioso'; quadros: readonly Quadro<Pose>[] }
+  | { quem: 'pesado'; quadros: readonly Quadro<PosePesada>[] }
+  | { quem: 'duelista'; quadros: readonly Quadro<PoseDupla>[]; /** O que escapa dela na derrota. */ soltas?: readonly Solta[] }
+  | { quem: 'soberano'; quadros: readonly Quadro<PoseReal>[]; soltas?: readonly Solta[] }
+  | { quem: 'cruzado'; quadros: readonly Quadro<PoseMontada>[] };
+
+/** Tudo que define um duelo. Criar outro é escrever outro destes e registrá-lo abaixo. */
+export interface Roteiro {
+  duracao: number;
+  /** De onde o modo rápido começa. */
+  inicioRapido: number;
+  /** Distância entre os dois, em metros. */
+  distancia: number;
+  /** Quanto a câmera abre em relação a dois lutadores a pé. */
+  abertura: number;
+  /** Quanto a câmera acompanha quem é jogado para longe, em casas. */
+  recuo?: number;
+  /** Quem mostra o lado direito, o da arma, para a câmera. O duelo é espelhado quando preciso. */
+  direita: Lado;
+  atacante: Papel;
+  vitima: Papel;
+  acontecimentos: readonly Acontecimento[];
+}
+
+const ROTEIROS: Partial<Record<`${Tipo}-${Tipo}`, Roteiro>> = {
+  'peao-peao': peaoContraPeao,
+  'cavalo-peao': cavaloContraPeao,
+  'peao-cavalo': peaoContraCavalo,
+  'cavalo-cavalo': cavaloContraCavalo,
+  'torre-peao': torreContraPeao,
+  'torre-cavalo': torreContraCavalo,
+  'torre-torre': torreContraTorre,
+  'peao-torre': peaoContraTorre,
+  'cavalo-torre': cavaloContraTorre,
+  'bispo-bispo': bispoContraBispo,
+  'bispo-cavalo': bispoContraCavalo,
+  'bispo-peao': bispoContraPeao,
+  'bispo-torre': bispoContraTorre,
+  'cavalo-bispo': cavaloContraBispo,
+  'peao-bispo': peaoContraBispo,
+  'torre-bispo': torreContraBispo,
+  'dama-bispo': damaContraBispo,
+  'dama-cavalo': damaContraCavalo,
+  'dama-dama': damaContraDama,
+  'dama-peao': damaContraPeao,
+  'dama-torre': damaContraTorre,
+  'peao-dama': peaoContraDama,
+  'cavalo-dama': cavaloContraDama,
+  'torre-dama': torreContraDama,
+  'bispo-dama': bispoContraDama,
+  'rei-peao': reiContraPeao,
+  'rei-cavalo': reiContraCavalo,
+  'rei-torre': reiContraTorre,
+  'rei-bispo': reiContraBispo,
+  'rei-dama': reiContraDama,
+};
+
+/** Sem roteiro, a captura usa a queda simples da peça. */
+export function roteiroPara(atacante: Tipo, vitima: Tipo): Roteiro | null {
+  return ROTEIROS[`${atacante}-${vitima}`] ?? null;
+}
+
+/** A cena final: quem dá o xeque-mate derruba o rei. */
+export function roteiroDoMate(algoz: Exclude<Tipo, 'rei'>): Roteiro {
+  return MATES[algoz];
+}
