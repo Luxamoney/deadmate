@@ -80,7 +80,7 @@ describe('Partida', () => {
 
   it('contra o computador, só a pessoa toca nas peças dela', () => {
     const { partida, lances } = preparar();
-    partida.novaPartida('pretas');
+    partida.novaPartida({ tipo: 'computador', cor: 'pretas' });
     expect(partida.vezDoComputador()).toBeNull();
     partida.jogarPeloComputador('e2', 'e4');
     expect(lances).toHaveLength(0);
@@ -97,7 +97,7 @@ describe('Partida', () => {
 
   it('voltar desfaz o lance da pessoa e a resposta do computador', () => {
     const { partida } = preparar();
-    partida.novaPartida('brancas');
+    partida.novaPartida({ tipo: 'computador', cor: 'brancas' });
     partida.jogarPeloComputador('e2', 'e4');
     partida.liberar();
     expect(partida.estado().podeVoltar).toBe(false);
@@ -109,5 +109,58 @@ describe('Partida', () => {
     partida.voltar();
     expect(partida.estado()).toMatchObject({ vez: 'pretas', podeVoltar: false });
     expect(partida.pecas().find((p) => p.casa === 'e4')).toBeDefined();
+  });
+
+  it('no duelo online, anima o lance recebido e não deixa mexer nas peças do oponente', () => {
+    const { partida, lances } = preparar();
+    partida.novaPartida({ tipo: 'online', cor: 'pretas' });
+    partida.tocar('e2');
+    partida.tocar('e4');
+    partida.sincronizar(['e2e4', 'e7e5']);
+    expect(lances).toHaveLength(1);
+    partida.liberar();
+    expect(lances.map((l) => l.notacao)).toEqual(['e4', 'e5']);
+    partida.liberar();
+    expect(partida.estado()).toMatchObject({ vez: 'brancas', podeVoltar: false });
+    expect(partida.vezDoComputador()).toBeNull();
+  });
+
+  it('volta à partida online com todos os lances, sem animar', () => {
+    const { partida, lances } = preparar();
+    partida.novaPartida({ tipo: 'online', cor: 'brancas' });
+    partida.sincronizar(['e2e4', 'd7d5', 'e4d5'], false);
+    expect(lances).toHaveLength(0);
+    expect(partida.estado()).toMatchObject({ vez: 'pretas', capturas: { brancas: ['peao'] } });
+  });
+
+  it('desfaz o lance que a sala recusou', () => {
+    const { partida } = preparar();
+    partida.novaPartida({ tipo: 'online', cor: 'pretas' });
+    partida.tocar('e2');
+    partida.tocar('e4');
+    partida.sincronizar([]);
+    partida.liberar();
+    expect(partida.estado()).toMatchObject({ vez: 'brancas', ultimoLance: null });
+    expect(partida.pecas().find((p) => p.casa === 'e2')).toBeDefined();
+  });
+
+  it('avisa quando o oponente manda um lance inválido', () => {
+    const { partida } = preparar();
+    let avisos = 0;
+    partida.ouvir((e) => void (avisos += Number(e.tipo === 'invalido')));
+    partida.novaPartida({ tipo: 'online', cor: 'brancas' });
+    partida.sincronizar(['e2e5']);
+    expect(avisos).toBe(1);
+  });
+
+  it('a desistência encerra a partida, mas não muda um mate', () => {
+    const fim = { tipo: 'vitoria', vencedor: 'pretas', motivo: 'desistencia' } as const;
+    const { partida } = preparar();
+    partida.encerrar(fim);
+    partida.tocar('e2');
+    expect(partida.estado()).toMatchObject({ selecionada: null, resultado: fim });
+    const outra = preparar('7k/6Q1/6K1/8/8/8/8/8 b - - 0 1').partida;
+    outra.encerrar(fim);
+    expect(outra.estado().resultado.tipo).toBe('mate');
   });
 });

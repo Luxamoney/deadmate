@@ -32,7 +32,9 @@ export interface Lance {
 export type Resultado =
   | { tipo: 'andamento' }
   | { tipo: 'mate'; vencedor: Cor }
-  | { tipo: 'empate'; motivo: 'afogamento' | 'material' | 'repeticao' | 'cinquenta' };
+  | { tipo: 'empate'; motivo: 'afogamento' | 'material' | 'repeticao' | 'cinquenta' | 'acordo' }
+  /** Só no duelo online: a partida acaba sem mate. */
+  | { tipo: 'vitoria'; vencedor: Cor; motivo: 'desistencia' | 'tempo' | 'abandono' | 'invalido' };
 
 export interface Situacao {
   vez: Cor;
@@ -43,7 +45,18 @@ export interface Situacao {
 
 const TIPOS = { p: 'peao', r: 'torre', n: 'cavalo', b: 'bispo', q: 'dama', k: 'rei' } as const;
 const LETRAS = { dama: 'q', torre: 'r', bispo: 'b', cavalo: 'n' } as const;
+export const outraCor = (cor: Cor): Cor => (cor === 'brancas' ? 'pretas' : 'brancas');
 const corDe = (c: 'w' | 'b'): Cor => (c === 'w' ? 'brancas' : 'pretas');
+
+/** Lance em cinco letras no máximo, como "e2e4" ou "e7e8q". É o que viaja entre os aparelhos. */
+export const escreverLance = ({ de, para, promocao }: Pick<Lance, 'de' | 'para' | 'promocao'>): string =>
+  de + para + (promocao ? LETRAS[promocao] : '');
+
+export function lerLance(texto: string): { de: Casa; para: Casa; promocao?: Promocao } {
+  const letra = texto[4];
+  const promocao = letra ? (TIPOS[letra as keyof typeof TIPOS] as Promocao) : undefined;
+  return { de: texto.slice(0, 2) as Casa, para: texto.slice(2, 4) as Casa, ...(promocao && { promocao }) };
+}
 
 export class Regras {
   private readonly jogo: Chess;

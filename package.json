@@ -7,10 +7,12 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run --exclude 'testes/online/**'",
+    "test:online": "npx firebase-tools@14 --project demo-deadmate emulators:exec 'vitest run --config vitest.online.config.ts'"
   },
   "dependencies": {
     "chess.js": "^1.4.0",
+    "firebase": "^13.5.1",
     "three": "^0.188.0"
   },
   "devDependencies": {
