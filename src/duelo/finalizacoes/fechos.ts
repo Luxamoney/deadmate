@@ -207,7 +207,7 @@ const torreAtravessa: Fecho = {
     { em: 0.42, tipo: 'arrasto', ate: 0.72 },
     { em: 0.7, tipo: 'queda', peso: 0.8 },
     { em: 1.06, tipo: 'vento' },
-    { em: 1.14, tipo: 'golpe', pausa: 0.26, som: 'esmagar', ferida: 'cabeca', afunda: true },
+    { em: 1.14, tipo: 'golpe', pausa: 0.2, som: 'esmagar', ferida: 'cabeca', afunda: true },
     { em: 1.66, tipo: 'queda', peso: 1.7, racha: true },
   ],
 };
@@ -241,14 +241,14 @@ const damaEmX: Fecho = {
   decepadas: [
     { em: 0.32, parte: 'bracoD', impulso: [-0.55, 2.3, 0.75], rodopio: [3, 2, 7], fio: [-0.9, 0.3, 0.2], pausa: 0.1 },
     { em: 0.37, parte: 'bracoE', impulso: [0.85, 1.5, 0.1], rodopio: [-4, 3, -5], fio: [0.9, 0.3, 0.2] },
-    { em: 1.265, parte: 'cabeca', impulso: [1.15, 2.1, 0.55], rodopio: [5, 1, -6], fio: [0.8, 0.35, 0.3] },
+    { em: 1.265, parte: 'cabeca', impulso: [1.15, 1.5, 0.55], rodopio: [4, 1, -5], fio: [0.8, 0.35, 0.3] },
   ],
   closes: [{ em: 0.96, ate: 1.74, perto: 0.22, onde: 'cabeca' }],
   acontecimentos: [
     { em: 0.24, tipo: 'vento' },
     { em: 1.02, tipo: 'queda', peso: 0.8 },
     { em: 1.18, tipo: 'vento' },
-    { em: 1.23, tipo: 'golpe', pausa: 0.24 },
+    { em: 1.23, tipo: 'golpe', pausa: 0.2 },
     { em: 1.78, tipo: 'queda', peso: 1.6 },
   ],
 };

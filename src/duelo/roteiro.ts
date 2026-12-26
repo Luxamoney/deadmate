@@ -2,7 +2,7 @@ import type { Lance, Tipo } from '../regras/regras';
 import type { Parte } from './corte';
 import type { Pose, PoseDupla, PoseMontada, PosePesada, PoseReal, Quadro, V3 } from './pose';
 import type { Solta } from './solta';
-import { montarFinalizacao } from './finalizacoes/montar';
+import { comCorte, montarFinalizacao } from './finalizacoes/montar';
 import { MATES, MATES_COMPLETOS } from './roteiros/mates';
 import { reiContraBispo } from './roteiros/reiContraBispo';
 import { reiContraCavalo } from './roteiros/reiContraCavalo';
@@ -142,20 +142,19 @@ export function roteiroPara(atacante: Tipo, vitima: Tipo): Roteiro | null {
 
 const prontas = new Map<string, Roteiro>();
 
-/** A versão com corte de cabeça e braços, para os lances que merecem. */
-export function finalizacaoPara(atacante: Tipo, vitima: Tipo, dePassagem = false): Roteiro | null {
-  const chave = `${atacante}-${vitima}-${dePassagem}`;
-  const base = roteiroPara(atacante, vitima);
+/**
+ * A cena de uma captura. No en passant, a vítima não está na casa de destino.
+ * `cortes`: quem perde perde também um braço ou a cabeça. `finaliza`: a cena própria da peça que venceu.
+ */
+export function roteiroDaCaptura({ peca, para, capturada }: Pick<Lance, 'peca' | 'para' | 'capturada'>, cortes: boolean, finaliza: boolean): Roteiro | null {
+  const base = capturada && roteiroPara(peca, capturada.peca);
   if (!base) return null;
-  const pronta = prontas.get(chave) ?? montarFinalizacao(base, atacante, vitima, dePassagem);
+  if (!cortes) return base;
+  const dePassagem = capturada.casa !== para;
+  const chave = `${peca}-${capturada.peca}-${finaliza}-${dePassagem}`;
+  const pronta = prontas.get(chave) ?? (finaliza ? montarFinalizacao(base, peca, capturada.peca, dePassagem) : comCorte(base, peca, capturada.peca));
   prontas.set(chave, pronta);
   return pronta;
-}
-
-/** A cena de uma captura. No en passant, a vítima não está na casa de destino. */
-export function roteiroDaCaptura({ peca, para, capturada }: Pick<Lance, 'peca' | 'para' | 'capturada'>, finaliza: boolean): Roteiro | null {
-  if (!capturada) return null;
-  return finaliza ? finalizacaoPara(peca, capturada.peca, capturada.casa !== para) : roteiroPara(peca, capturada.peca);
 }
 
 /** A cena final: quem dá o xeque-mate derruba o rei. */

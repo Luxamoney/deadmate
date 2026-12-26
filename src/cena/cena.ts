@@ -172,7 +172,7 @@ export class Cena {
     this.pecas.set(lance.para, peca);
 
     // Ponto único de captura: havendo roteiro para o par de peças, há duelo.
-    const roteiro = roteiroDaCaptura(lance, finaliza && preferencias.violencia === 'completa');
+    const roteiro = roteiroDaCaptura(lance, preferencias.violencia === 'completa', finaliza);
     if (vitima && roteiro && this.palco && preferencias.duelos !== 'desligados') {
       const { x, z } = casaParaPosicao(lance.para);
       const outras = [...this.pecas.values()].filter((p) => p !== peca);

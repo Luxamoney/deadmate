@@ -273,7 +273,10 @@ export class Palco {
       let arrastaAte = -1;
       const fila = roteiro.acontecimentos.filter((a) => a.em >= inicio);
       const decepadas = (roteiro.decepadas ?? []).filter((d) => d.em >= inicio);
-      const sons = roteiro.acontecimentos.filter((a) => a.em >= inicio);
+      const sons = [
+        ...roteiro.acontecimentos.map((a) => ({ em: a.em, som: gravacaoDe(a) })),
+        ...(roteiro.decepadas ?? []).map((d) => ({ em: d.em, som: d.esmaga ? ('esmagar' as const) : ('decepar' as const) })),
+      ].filter((s) => s.em >= inicio).sort((a, b) => a.em - b.em);
       const total = roteiro.duracao;
       const golpe = roteiro.acontecimentos.find((a) => a.tipo === 'golpe');
       const golpeFinal = golpe?.em ?? total;
@@ -339,8 +342,7 @@ export class Palco {
         // Nada depois do golpe final é agendado antes dele, porque ele muda o ritmo da cena.
         while (sons[0] && sons[0].em - t <= ANTECEDENCIA && !(sons[0].em > golpeFinal && t < golpeFinal)) {
           const s = sons.shift()!;
-          const gravacao = gravacaoDe(s);
-          if (gravacao) this.som.tocar(gravacao, (s.em - t) / andamento);
+          if (s.som) this.som.tocar(s.som, (s.em - t) / andamento);
         }
 
         while (fila[0] && fila[0].em <= t) {

@@ -27,22 +27,31 @@ function emendar(papel: Papel, corte: number, fecho: readonly (QuadroAPe | Quadr
 const depoisDe = <T extends { em: number }>(corte: number, coisas: readonly T[]): T[] =>
   coisas.map((c) => ({ ...c, em: c.em + corte, ...('ate' in c ? { ate: (c.ate as number) + corte } : {}) }));
 
-/** Contra quem está montado, o duelo aprovado continua igual; o golpe final leva a cabeça ou o braço do cavaleiro, nunca o cavalo. */
-function contraMontado(base: Roteiro, atacante: Tipo): Roteiro {
+/** O que o golpe final do duelo comum leva, pela altura em que cada arma passa. Na falta, o braço da arma. */
+const LEVA_A_CABECA: Partial<Record<Tipo, readonly Tipo[]>> = {
+  peao: ['bispo', 'torre', 'dama'],
+  bispo: ['peao', 'torre', 'cavalo', 'dama'],
+  torre: ['bispo', 'dama'],
+  dama: ['bispo', 'torre', 'cavalo', 'dama'],
+  rei: ['peao', 'torre', 'cavalo', 'dama'],
+};
+
+/** O duelo comum continua igual, mas o golpe final corta: leva a cabeça ou o braço da arma. De quem está montado, nunca do cavalo. */
+export function comCorte(base: Roteiro, atacante: Tipo, vitima: Tipo): Roteiro {
   const golpe = base.acontecimentos.find((a) => a.tipo === 'golpe')!.em;
   const esmaga = atacante === 'bispo' || atacante === 'torre';
-  const decepadas: Decepada[] =
-    atacante === 'peao' || atacante === 'torre'
-      ? [{ em: golpe + 0.02, parte: 'bracoD', impulso: [-1.0, 1.9, 0.5], rodopio: [4, 1, 5], fio: [-0.7, 0.3, 0.3], esmaga }]
-      : [{ em: golpe + 0.02, parte: 'cabeca', impulso: [-1.0, 1.7, 0.7], rodopio: [5, 1, 5], fio: [-0.8, 0.4, 0.2], esmaga }];
+  const cabeca = LEVA_A_CABECA[atacante]?.includes(vitima);
+  const decepada: Decepada = cabeca
+    ? { em: golpe + 0.02, parte: 'cabeca', impulso: [-1.1, 1.0, 0.7], rodopio: [4, 1, 4], fio: [-0.8, 0.4, 0.2], esmaga }
+    : { em: golpe + 0.02, parte: 'bracoD', impulso: [-1.0, 1.3, 0.5], rodopio: [3, 1, 4], fio: [-0.7, 0.3, 0.3], esmaga };
   // Sem um braço, o golpe também precisa entrar no corpo.
-  const acontecimentos = base.acontecimentos.map((a) => (a.tipo === 'golpe' && decepadas[0]!.parte !== 'cabeca' ? { ...a, ferida: 'peito' as const } : a));
-  return { ...base, acontecimentos, decepadas };
+  const acontecimentos = base.acontecimentos.map((a) => (a.tipo === 'golpe' && !cabeca ? { ...a, ferida: 'peito' as const } : a));
+  return { ...base, acontecimentos, decepadas: [decepada] };
 }
 
 /** `dePassagem`: en passant. */
 export function montarFinalizacao(base: Roteiro, atacante: Tipo, vitima: Tipo, dePassagem = false): Roteiro {
-  if (vitima === 'cavalo') return contraMontado(base, atacante);
+  if (vitima === 'cavalo') return comCorte(base, atacante, vitima);
   if (atacante === 'dama' && vitima === 'torre') return damaDecepaTorre;
   const fecho = dePassagem ? PEAO_DE_PASSAGEM : fechoDe(atacante, vitima);
   // O duelo comum é interrompido logo depois do último choque que cabe no tempo.

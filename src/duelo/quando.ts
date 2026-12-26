@@ -15,8 +15,8 @@ export function motivoDaFinalizacao(lances: readonly Lance[]): Motivo | null {
   if (VALOR[lance.peca] < VALOR[lance.capturada.peca]) return 'pequena-vence-grande';
   if (/[+#]/.test(lance.notacao)) return 'xeque';
   if (lance.capturada.casa !== lance.para) return 'passagem';
+  // Trocas são comuns demais: só vira cena a que devolve, na mesma casa, uma torre ou dama perdida no lance anterior.
   const antes = lances.at(-2);
-  // Trocas são comuns demais: só a que envolve uma torre ou dama perdida no lance anterior vira cena.
   if (antes?.capturada && antes.para === lance.capturada.casa && VALOR[antes.capturada.peca] >= VALOR.torre) return 'vinganca';
   return null;
 }

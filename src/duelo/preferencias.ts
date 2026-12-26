@@ -2,7 +2,7 @@ import type { Nivel } from '../ia/pensar';
 
 export const NIVEIS: [Nivel, string][] = [['facil', 'Fácil'], ['medio', 'Médio'], ['dificil', 'Difícil']];
 
-/** Vale só neste aparelho. Sem mutilação, as finalizações dão lugar ao golpe comum; sem sangue, sobram faíscas e poeira. */
+/** Vale só neste aparelho. Sem mutilação, ninguém perde braço nem cabeça; sem sangue, sobram faíscas e poeira. */
 export type Violencia = 'completa' | 'sem-mutilacao' | 'sem-sangue';
 
 export const VIOLENCIAS: [Violencia, string][] = [['completa', 'Completa'], ['sem-mutilacao', 'Sem mutilação'], ['sem-sangue', 'Sem sangue']];

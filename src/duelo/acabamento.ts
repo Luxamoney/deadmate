@@ -83,6 +83,7 @@ varying vec3 vNormalNoCorpo;
 uniform sampler2D fina;
 uniform vec3 contorno;
 uniform vec4 feridas[3];
+uniform vec4 talho[3];
 uniform float capricho;
 float grao(vec3 p) {
   vec3 i = floor(p), f = fract(p);
@@ -129,6 +130,21 @@ if (feridas[0].w + feridas[1].w + feridas[2].w > 0.0) {
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.004, 0.004), sangue);
   roughnessFactor = mix(roughnessFactor, 0.2, sangue);
   metalnessFactor = mix(metalnessFactor, 0.0, sangue);
+}
+if (talho[0].w > 0.0) {
+  // A fenda aberta pela lâmina: carne no meio, metal rasgado e claro na beira.
+  vec3 d = vNoCorpo - talho[0].xyz;
+  float ao = dot(d, talho[1].xyz) / talho[0].w;
+  float largura = talho[1].w * sqrt(max(0.0, 1.0 - ao * ao)) * (0.75 + 0.5 * grao(vNoCorpo * 60.0));
+  float perto = abs(dot(d, cross(talho[1].xyz, talho[2].xyz)));
+  if (abs(ao) < 1.0 && dot(d, talho[2].xyz) > -0.09) {
+    float dentro = 1.0 - smoothstep(largura * 0.8, largura, perto);
+    float beira = (1.0 - smoothstep(largura, largura * 1.5, perto)) * (1.0 - dentro);
+    vec3 carne = mix(vec3(0.02, 0.0, 0.0), vec3(0.32, 0.02, 0.012), smoothstep(0.15, 0.8, perto / max(largura, 0.0001)));
+    diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.62, 0.5, 0.46), beira * 0.8), carne, dentro);
+    metalnessFactor = mix(metalnessFactor, 0.0, dentro);
+    roughnessFactor = mix(roughnessFactor, 0.25, dentro);
+  }
 }`;
 
 const LUZ = `{
@@ -154,7 +170,7 @@ const USO = `if (capricho > 0.5) {
 type Feridas = { value: Vector4[] };
 
 /** Soma detalhe, contorno e ferimentos a um material, sem perder o que ele já fazia. */
-function acabar(material: MeshStandardMaterial, paraCorpo: Matrix4, cor: Cor, feridas: Feridas, amassado: { value: Vector4 }): void {
+function acabar(material: MeshStandardMaterial, paraCorpo: Matrix4, cor: Cor, feridas: Feridas, amassado: { value: Vector4 }, talho: Feridas): void {
   const antes = material.onBeforeCompile;
   const velho = material.userData[VELHO] === true;
   const pano = (material.userData[PANO] as string | undefined) ?? '0.0';
@@ -164,6 +180,7 @@ function acabar(material: MeshStandardMaterial, paraCorpo: Matrix4, cor: Cor, fe
     contorno: { value: new Color(CONTORNO[cor]).multiplyScalar(0.3) },
     feridas,
     amassado,
+    talho,
     capricho,
   };
   material.onBeforeCompile = (shader, renderer) => {
@@ -197,6 +214,8 @@ function matrizDoCorpo(malha: Mesh, raiz: Matrix4): Matrix4 {
 export class Acabamento {
   private readonly feridas: Feridas = { value: [new Vector4(), new Vector4(), new Vector4()] };
 
+  /** Centro e meio comprimento; direção e meia largura; e o lado de fora do corpo. */
+  private readonly talho: Feridas = { value: [new Vector4(), new Vector4(), new Vector4()] };
   /** Lugar e fundura, em metros, da marca de maça ou martelo. */
   private readonly amassado = { value: new Vector4() };
 
@@ -208,7 +227,7 @@ export class Acabamento {
       const material = o.material.clone();
       // `clone` não leva o que foi somado ao shader.
       material.onBeforeCompile = o.material.onBeforeCompile;
-      acabar(material, matrizDoCorpo(o, raiz.matrixWorld), cor, this.feridas, this.amassado);
+      acabar(material, matrizDoCorpo(o, raiz.matrixWorld), cor, this.feridas, this.amassado, this.talho);
       o.material = material;
     });
   }
@@ -226,7 +245,20 @@ export class Acabamento {
     this.amassado.value.set(onde.x, onde.y, onde.z, 0.05);
   }
 
+  /** Fenda no metal e no pano, na postura original. */
+  rasgar(centro: Vector3, ponta: Vector3, fora: Vector3, largura: number): void {
+    const [a, b, c] = this.talho.value as [Vector4, Vector4, Vector4];
+    const ao = ponta.clone().sub(centro);
+    const lado = fora.clone().sub(centro);
+    lado.addScaledVector(ao, -lado.dot(ao) / ao.lengthSq()).normalize();
+    a.set(centro.x, centro.y, centro.z, ao.length());
+    ao.normalize();
+    b.set(ao.x, ao.y, ao.z, largura);
+    c.set(lado.x, lado.y, lado.z, 0);
+  }
+
   limpar(): void {
+    this.talho.value[0]!.w = 0;
     this.amassado.value.w = 0;
     for (const f of this.feridas.value) f.w = 0;
   }

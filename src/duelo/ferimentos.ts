@@ -189,6 +189,8 @@ export class Ferimentos {
     } else if (reto) {
       // Estocada: atravessa e espirra pelas costas; na frente, só quando a lâmina sai.
       const costas = lugar.clone().addScaledVector(eixo, 0.2);
+      const emPe = (d: Vector3) => this.vitima.lutador.marcar(lugar.clone().add(d)).emPe;
+      this.vitima.acabamento.rasgar(marca.emPe, emPe(new Vector3(0, 0.05, 0)), emPe(eixo.clone().multiplyScalar(-0.1)), 0.012);
       this.particulas.sangrar(costas, eixo, 80);
       this.particulas.desfiar(costas, eixo, 14, 1.7);
       this.nevoa(costas, 4, 0.5, 0.24);
@@ -196,6 +198,8 @@ export class Ferimentos {
       const fino = this.arma === 'lamina';
       const atraves = vindo.clone().addScaledVector(eixo, -vindo.dot(eixo)).normalize().multiplyScalar(fino ? 0.15 : 0.1);
       if (!this.seco) this.sangue.cortar({ de: lugar.clone().sub(atraves), ate: lugar.clone().add(atraves), sentido: saida, forca: 2.5 * forca, leque: fino ? 0.3 : 0.55 });
+      const emPe = (d: Vector3) => this.vitima.lutador.marcar(lugar.clone().add(d)).emPe;
+      this.vitima.acabamento.rasgar(marca.emPe, emPe(atraves), emPe(eixo.clone().multiplyScalar(-0.1)), fino ? 0.013 : 0.026);
       this.particulas.desfiar(lugar, saida, 14, 1.8 * forca);
       this.particulas.sangrar(lugar, saida, 75);
       this.nevoa(lugar, 4, 0.4, 0.26);
@@ -279,7 +283,10 @@ export class Ferimentos {
       while (c.batidas[0] && c.batidas[0].em <= t - c.em) {
         const { forca } = c.batidas.shift()!;
         const chao = raiz.localToWorld(lugar.clone().setY(0));
-        this.som.tocar(forca > 2 ? 'armadura' : 'tinir');
+        // O elmo quica e rola num som só; o resto bate a cada toque.
+        const primeira = c.batidas.length === c.queda.batidas.length - 1;
+        if (c.parte !== 'cabeca') this.som.tocar(forca > 2 ? 'armadura' : 'tinir');
+        else if (primeira) this.som.tocar('elmo');
         this.particulas.faiscar(chao.clone().setY(0.02), new Vector3(0, 0.6, 0), Math.round(5 * forca));
         this.fumaca.soltar(chao, 2, 0.25, POEIRA, 0.35, 0.6);
         if (c.batidas.length === 0) this.particulas.empocar(chao, 0.13);
