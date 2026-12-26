@@ -467,11 +467,13 @@ button:focus-visible {
 
 header,
 footer {
-  transition: opacity 0.2s;
+  /* O atraso deixa a faixa sair antes de os painéis voltarem. */
+  transition: opacity 0.2s 0.14s;
 }
 
 :is(header, footer)[inert] {
   opacity: 0;
+  transition-delay: 0s;
 }
 
 .pular {
@@ -530,8 +532,8 @@ footer {
 /* Faixa que anuncia a peça derrotada. */
 .faixa {
   position: fixed;
-  /* Entre os lutadores e o botão de pular: o piso é a parte vazia da cena. */
-  bottom: calc(max(28px, env(safe-area-inset-bottom)) + 62px);
+  /* No tabuleiro, entre o placar de cima e as peças. */
+  top: max(15%, 124px);
   left: 50%;
   width: min(94vw, 460px);
   translate: -50% 0;
@@ -539,6 +541,17 @@ footer {
   text-align: center;
   filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.55));
   opacity: 0;
+}
+
+/* Entre os lutadores e o botão de pular: o piso é a parte vazia da cena. */
+.faixa.no-duelo {
+  top: auto;
+  bottom: calc(max(28px, env(safe-area-inset-bottom)) + 62px);
+}
+
+/* Uma proposta de empate pede resposta, e a faixa ficaria por cima dos botões. */
+.topo:has(.resposta:not([hidden])) ~ .faixa {
+  visibility: hidden;
 }
 
 .faixa svg {
@@ -557,9 +570,10 @@ footer {
 }
 
 @media (orientation: landscape) {
-  /* Na coluna do placar, ao lado dos lutadores. */
-  .faixa {
-    top: 50%;
+  /* Na coluna do placar, ao lado dos lutadores e abaixo do aviso de empate. */
+  .faixa,
+  .faixa.no-duelo {
+    top: max(50%, 240px);
     bottom: auto;
     left: max(12px, env(safe-area-inset-left));
     width: min(26vw, 300px);

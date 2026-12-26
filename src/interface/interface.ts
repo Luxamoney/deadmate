@@ -122,6 +122,7 @@ export class Interface {
   /** Durante o duelo, os botões saem da frente e a tela inteira serve para pular. */
   duelar(sim: boolean): void {
     this.pular.hidden = !sim;
+    this.faixa.noDuelo(sim);
     this.base.raiz.parentElement!.inert = sim;
   }
 
