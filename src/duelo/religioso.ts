@@ -1,11 +1,12 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, LatheGeometry, MathUtils, Matrix4, Mesh,
-  MeshStandardMaterial, type Object3D, PlaneGeometry, Shape, Skeleton, SkinnedMesh, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3,
+  BoxGeometry, BufferAttribute, BufferGeometry, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group, LatheGeometry, MathUtils, Matrix4, Mesh,
+  MeshStandardMaterial, type Object3D, Path, PlaneGeometry, Shape, Skeleton, SkinnedMesh, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3,
 } from 'three';
 import type { Cor } from '../regras/regras';
+import { VELHO } from './acabamento';
 import { arco } from './armadura';
 import { base, entre, giro } from './boneco';
-import { bordado, desenhoDaBarra, desenhoDaCapa, desenhoDaMitra, desenhoDaTunica } from './bordado';
+import { bordado, desenhoDaBarra, desenhoDaCapa, desenhoDaMitra, desenhoDaTunica, desenhoDoBroquel } from './bordado';
 import { ESCUDO, ESCUDO_ACIMA, FACE, Guerreiro, LAMINA, PUNHO } from './guerreiro';
 import { Capa, costasDe, GOLA } from './pano';
 import type { Pose } from './pose';
@@ -23,6 +24,8 @@ interface Materiais {
   ouro: MeshStandardMaterial;
   cor: MeshStandardMaterial;
   mitra: MeshStandardMaterial;
+  joia: MeshStandardMaterial;
+  broquel: MeshStandardMaterial;
 }
 
 const montador = (g: Group) => (geometria: BufferGeometry, material: MeshStandardMaterial, x = 0, y = 0, z = 0) => {
@@ -64,7 +67,7 @@ function mitra(): { geometria: BufferGeometry; borda: Vector3[] } {
 }
 
 /** Origem na base do pescoço, com o rosto para +z. */
-function elmo({ aco, escuro, ouro, cor, mitra: tecido }: Materiais): Group {
+function elmo({ aco, escuro, ouro, cor, joia, mitra: tecido }: Materiais): Group {
   const g = new Group();
   const por = montador(g);
   const perfil = [[0.145, 0], [0.157, 0.004], [0.16, 0.1], [0.158, 0.2], [0.157, 0.27], [0, 0.27]] as const;
@@ -76,6 +79,19 @@ function elmo({ aco, escuro, ouro, cor, mitra: tecido }: Materiais): Group {
   // Cruz na mitra, deitada com a inclinação da frente.
   for (const [largura, altura, y] of [[0.03, 0.2, 0.44], [0.12, 0.03, 0.47]] as const) {
     por(new BoxGeometry(largura, altura, 0.016), ouro, 0, y, 0.175 - (y - 0.265) * 0.25).rotation.x = -0.25;
+  }
+  // Pedras engastadas na cruz e na volta da coroa.
+  por(new SphereGeometry(0.017, 12, 8), joia, 0, 0.485, 0.132);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const [x, z] = [Math.sin(a) * 0.169, Math.cos(a) * 0.179];
+    por(new SphereGeometry(i % 2 ? 0.007 : 0.0115, 10, 6), i % 2 ? ouro : joia, x, 0.282, z);
+  }
+  // Gola rebitada na base do elmo.
+  por(arco(0.166, 0.02, 0.016, 0, Math.PI * 2), aco, 0, -0.006).scale.z = 1.08;
+  for (let i = 0; i < 14; i++) {
+    const a = ((i + 0.5) / 14) * Math.PI * 2;
+    por(new SphereGeometry(0.0062, 8, 5), ouro, Math.sin(a) * 0.162, 0.024, Math.cos(a) * 0.174);
   }
   // Ínfulas: as duas fitas que caem atrás da mitra.
   for (const lado of [-1, 1]) {
@@ -96,54 +112,86 @@ function elmo({ aco, escuro, ouro, cor, mitra: tecido }: Materiais): Group {
   return g;
 }
 
-/** Maça de aletas: cabo em +y, com o punho na origem. */
+/** Maça gótica de aletas: cabo em +y, com o punho na origem. */
 function maca({ aco, escuro, ouro }: Materiais): Group {
   const g = new Group();
   const por = montador(g);
-  por(new CylinderGeometry(0.017, 0.019, ATE_A_CABECA + 0.16, 12), aco, 0, ATE_A_CABECA / 2 - 0.08);
-  por(new CylinderGeometry(0.0225, 0.0225, 0.24, 12), escuro, 0, -0.02);
-  por(new SphereGeometry(0.035, 12, 8), ouro, 0, -0.17);
-  for (const y of [0.11, ATE_A_CABECA - 0.12]) por(new CylinderGeometry(0.03, 0.03, 0.022, 12), ouro, 0, y);
-  por(new CylinderGeometry(0.036, 0.036, 0.19, 12), escuro, 0, ATE_A_CABECA);
-  por(new SphereGeometry(0.038, 12, 8), ouro, 0, ATE_A_CABECA + 0.105);
+  const torneado = (perfil: readonly (readonly [number, number])[], voltas = 16) => new LatheGeometry(perfil.map(([x, y]) => new Vector2(x, y)), voltas);
+  por(new CylinderGeometry(0.0155, 0.0175, ATE_A_CABECA + 0.14, 8), aco, 0, ATE_A_CABECA / 2 - 0.07);
+  // Couro trançado no punho, entre dois anéis.
+  const espiral = Array.from({ length: 62 }, (_, i) => new Vector3(Math.cos(i * 0.8) * 0.0185, -0.13 + i * 0.0036, Math.sin(i * 0.8) * 0.0185));
+  por(new TubeGeometry(new CatmullRomCurve3(espiral), 248, 0.0052, 4), escuro);
+  const anel = [[0.016, -0.02], [0.027, -0.013], [0.027, -0.005], [0.034, 0], [0.027, 0.005], [0.027, 0.013], [0.016, 0.02]] as const;
+  for (const y of [0.115, 0.36, ATE_A_CABECA - 0.16]) por(torneado(anel), ouro, 0, y);
+  por(torneado([[0, -0.052], [0.02, -0.044], [0.035, -0.02], [0.035, 0], [0.022, 0.02], [0.022, 0.034]]), ouro, 0, -0.165);
+  // Miolo, coroado por um botão em ponta.
+  por(torneado([[0.02, -0.15], [0.03, -0.13], [0.03, 0.11], [0.036, 0.12], [0.036, 0.132], [0.02, 0.14]]), aco, 0, ATE_A_CABECA);
+  por(torneado([[0.02, 0.136], [0.031, 0.15], [0.031, 0.164], [0.015, 0.185], [0.011, 0.205], [0, 0.235]]), ouro, 0, ATE_A_CABECA);
   const aleta = new Shape();
-  aleta.moveTo(0.02, -0.095);
-  aleta.lineTo(0.065, -0.05);
-  aleta.lineTo(0.112, 0.005);
-  aleta.lineTo(0.075, 0.06);
-  aleta.lineTo(0.02, 0.095);
+  aleta.moveTo(0.02, -0.125);
+  aleta.quadraticCurveTo(0.046, -0.108, 0.05, -0.078);
+  aleta.quadraticCurveTo(0.054, -0.042, 0.076, -0.03);
+  aleta.lineTo(0.116, 0.006);
+  aleta.lineTo(0.08, 0.046);
+  aleta.quadraticCurveTo(0.056, 0.058, 0.052, 0.082);
+  aleta.quadraticCurveTo(0.046, 0.106, 0.02, 0.114);
   aleta.closePath();
-  for (let i = 0; i < 7; i++) {
-    const lamina = new ExtrudeGeometry(aleta, { depth: 0.012, bevelEnabled: true, bevelSize: 0.003, bevelThickness: 0.003, bevelSegments: 1 });
-    por(lamina.translate(0, 0, -0.006), aco, 0, ATE_A_CABECA).rotation.y = (i / 7) * Math.PI * 2;
+  const vao = new Path();
+  vao.absarc(0.055, 0.006, 0.0125, 0, Math.PI * 2);
+  aleta.holes.push(vao);
+  for (let i = 0; i < 8; i++) {
+    const lamina = new ExtrudeGeometry(aleta, { depth: 0.006, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 2, curveSegments: 6 });
+    por(lamina.translate(0, 0, -0.003), aco, 0, ATE_A_CABECA).rotation.y = (i / 8) * Math.PI * 2;
   }
   return g;
 }
 
 /** Escudo redondo, com a frente para +z. */
-function escudo({ aco, ouro, cor }: Materiais): Group {
+function escudo({ aco, ouro, joia, broquel }: Materiais): Group {
   const g = new Group();
   const por = montador(g);
   const abertura = 0.62;
   const esfera = RAIO_DO_ESCUDO / Math.sin(abertura);
-  const casca = new SphereGeometry(esfera, 36, 8, 0, Math.PI * 2, 0, abertura).rotateX(Math.PI / 2).translate(0, 0, -esfera * Math.cos(abertura));
-  const frente = por(casca, cor);
-  frente.material = cor.clone();
-  frente.material.side = DoubleSide;
-  por(new TorusGeometry(RAIO_DO_ESCUDO, 0.016, 8, 40), aco);
-  const altura = esfera * (1 - Math.cos(abertura));
-  for (let i = 0; i < 4; i++) {
-    const braco = new Shape();
-    braco.moveTo(-0.018, 0.03);
-    braco.lineTo(-0.05, 0.225);
-    braco.lineTo(0.05, 0.225);
-    braco.lineTo(0.018, 0.03);
-    braco.closePath();
-    const m = por(new ExtrudeGeometry(braco, { depth: 0.012, bevelEnabled: false }), aco, 0, 0, altura + 0.002);
-    // Cada braço da cruz acompanha a curva do escudo.
-    m.rotation.set(-0.29, 0, (i * Math.PI) / 2, 'ZXY');
+  const fundo = esfera * Math.cos(abertura);
+  const casca = new SphereGeometry(esfera, 48, 12, 0, Math.PI * 2, 0, abertura).rotateX(Math.PI / 2).translate(0, 0, -fundo);
+  // O desenho é visto de frente, como um disco.
+  const [lugar, uv] = [casca.attributes.position!, casca.attributes.uv!];
+  for (let i = 0; i < lugar.count; i++) uv.setXY(i, lugar.getX(i) / RAIO_DO_ESCUDO / 2 + 0.5, lugar.getY(i) / RAIO_DO_ESCUDO / 2 + 0.5);
+  por(casca, broquel);
+  por(new TorusGeometry(RAIO_DO_ESCUDO, 0.015, 10, 56), aco);
+  por(new TorusGeometry(RAIO_DO_ESCUDO - 0.021, 0.005, 6, 56), ouro, 0, 0, 0.018);
+  /** Assenta uma chapa plana sobre a curva do escudo. */
+  const assentar = (chapa: BufferGeometry) => {
+    const p = chapa.attributes.position!;
+    for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + Math.sqrt(Math.max(0, esfera ** 2 - p.getX(i) ** 2 - p.getY(i) ** 2)) - fundo);
+    chapa.computeVertexNormals();
+    return chapa;
+  };
+  for (const [s, material, z] of [[1, ouro, 0.002], [0.72, joia, 0.0075]] as const) {
+    for (let i = 0; i < 4; i++) {
+      const braco = new Shape();
+      braco.moveTo(-0.017 * s, 0.03);
+      // Vários pontos ao longo do braço, para ele poder se curvar.
+      for (let k = 0; k <= 8; k++) {
+        const t = k / 8;
+        braco.lineTo(-(0.017 + 0.04 * t ** 2.2) * s, 0.03 + (0.19 - (1 - s) * 0.03) * t);
+      }
+      braco.quadraticCurveTo(0, 0.2 - (1 - s) * 0.03, 0.057 * s, 0.22 - (1 - s) * 0.03);
+      for (let k = 8; k >= 0; k--) {
+        const t = k / 8;
+        braco.lineTo((0.017 + 0.04 * t ** 2.2) * s, 0.03 + (0.19 - (1 - s) * 0.03) * t);
+      }
+      const chapa = new ExtrudeGeometry(braco, { depth: 0.006, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.002, bevelSegments: 1 });
+      por(assentar(chapa.rotateZ((i * Math.PI) / 2).translate(0, 0, z)), material);
+    }
   }
-  por(new SphereGeometry(0.06, 16, 10), ouro, 0, 0, altura - 0.006);
+  const altura = esfera - fundo;
+  por(new LatheGeometry([[0.068, -0.004], [0.066, 0.008], [0.052, 0.014], [0.048, 0.03], [0.03, 0.046], [0, 0.052]].map(([x, y]) => new Vector2(x, y)), 28).rotateX(Math.PI / 2), ouro, 0, 0, altura);
+  por(new SphereGeometry(0.02, 14, 10), joia, 0, 0, altura + 0.045);
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2;
+    por(new SphereGeometry(0.0085, 8, 5), ouro, Math.cos(a) * RAIO_DO_ESCUDO, Math.sin(a) * RAIO_DO_ESCUDO, 0.013);
+  }
   return g;
 }
 
@@ -222,12 +270,20 @@ export class Religioso extends Guerreiro {
       pano.material = barra;
     }
     const claro = cor === 'brancas';
-    const metal = (color: string, roughness: number, metalness = 0.9) => new MeshStandardMaterial({ color, roughness, metalness });
+    const metal = (color: string, roughness: number, metalness = 1) => {
+      const m = new MeshStandardMaterial({ color, roughness, metalness });
+      m.userData[VELHO] = true;
+      return m;
+    };
+    const esmalte = claro ? '#1d55c8' : '#b0141c';
+    const joia = new MeshStandardMaterial({ color: esmalte, roughness: 0.08, metalness: 0.1, emissive: esmalte, emissiveIntensity: 0.16 });
     const materiais: Materiais = {
-      aco: metal(claro ? '#a09c94' : '#504c58', 0.36),
-      escuro: metal('#15120f', 0.7, 0.4),
-      ouro: metal('#b8893a', 0.34, 0.95),
+      aco: metal(claro ? '#b9b5ae' : '#5f5b67', 0.3),
+      escuro: metal('#15100c', 0.75, 0),
+      ouro: metal('#cf9c48', 0.28),
       cor: metal(TECIDO[cor], 0.45, 0.4),
+      joia,
+      broquel: bordado(TECIDO[cor], 512, 512, desenhoDoBroquel),
       mitra: bordado(TECIDO[cor], 1024, 256, desenhoDaMitra),
     };
 

@@ -21,13 +21,14 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { caprichar } from '../duelo/acabamento';
 import { type Combate, Palco } from '../duelo/palco';
 import type { Preferencias } from '../duelo/preferencias';
 import { roteiroDoMate, roteiroPara } from '../duelo/roteiro';
 import type { Som } from '../duelo/som';
 import type { Estado } from '../partida/partida';
 import type { Casa, Cor, Lance, PecaNaCasa } from '../regras/regras';
+import { desfazer, salaoMedieval } from './ambiente';
 import { casaParaPosicao, posicaoParaCasa } from './coordenadas';
 import { enquadrar, FOV, subirImagem } from './enquadramento';
 import type { Modelos } from './modelos';
@@ -76,7 +77,9 @@ export class Cena {
     this.renderer.shadowMap.type = PCFShadowMap;
 
     const gerador = new PMREMGenerator(this.renderer);
-    this.cena.environment = gerador.fromScene(new RoomEnvironment(), 0.04).texture;
+    const salao = salaoMedieval();
+    this.cena.environment = gerador.fromScene(salao, 0.02).texture;
+    desfazer(salao);
     this.cena.environmentIntensity = 0.55;
     gerador.dispose();
 
@@ -239,6 +242,7 @@ export class Cena {
 
   private readonly medir = () => {
     if (this.nitidez.quadro(performance.now())) this.renderer.setPixelRatio(this.nitidez.duelo);
+    caprichar(this.nitidez.capricho);
   };
 
   private async duelar(

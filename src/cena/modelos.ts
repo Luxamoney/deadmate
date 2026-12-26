@@ -1,6 +1,5 @@
-import { Mesh, type BufferGeometry, type Material, type MeshStandardMaterial, type Object3D } from 'three';
+import { Color, Mesh, type BufferGeometry, type Material, type MeshStandardMaterial, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Cor, Tipo } from '../regras/regras';
 
 /** No arquivo original, cada casa mede 0,0578881 m. */
@@ -78,12 +77,54 @@ function aquecerMarmore(material: MeshStandardMaterial): void {
   };
 }
 
+/** Onde fica o friso, em volta da base, e até onde sobe o feltro. Em casas do tabuleiro. */
+const FRISO = { altura: 0.062, meia: 0.0095, feltro: 0.014 };
+
+/**
+ * Acabamento das peças: polido onde a mão pega, friso de latão com um fio da cor do exército
+ * na base e feltro embaixo. O formato clássico não muda.
+ */
+function polir(material: MeshStandardMaterial, exercito: string): void {
+  // A sombra das ranhuras vem no vermelho da textura de materiais.
+  material.aoMap = material.roughnessMap;
+  const cor = { value: new Color(exercito) };
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.exercito = cor;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 naPeca;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nnaPeca = position * ${ESCALA.toFixed(4)};`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 naPeca;\nuniform vec3 exercito;')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        float beira = fwidth(naPeca.y) * 0.8 + 0.0005;
+        float ate = abs(naPeca.y - ${FRISO.altura});
+        float friso = 1.0 - smoothstep(${FRISO.meia} - beira, ${FRISO.meia} + beira, ate);
+        float fio = 1.0 - smoothstep(${(FRISO.meia * 0.45).toFixed(5)} - beira, ${(FRISO.meia * 0.45).toFixed(5)} + beira, ate);
+        float feltro = 1.0 - smoothstep(${FRISO.feltro} - beira, ${FRISO.feltro} + beira, naPeca.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.52, 0.2), friso);
+        diffuseColor.rgb = mix(diffuseColor.rgb, exercito, max(fio, feltro));`,
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+        // Mais polida no alto, por onde se pega.
+        roughnessFactor *= mix(0.95, 0.72, smoothstep(0.2, 0.8, naPeca.y));
+        roughnessFactor = mix(mix(mix(roughnessFactor, 0.26, friso), 0.3, fio), 1.0, feltro);
+        metalnessFactor = mix(metalnessFactor, 1.0, friso * (1.0 - fio));`,
+      );
+  };
+}
+
 /** Mantém as texturas nítidas nas superfícies vistas de lado, como o piso. */
 export function afinarTexturas(cena: Object3D): void {
   cena.traverse((o) => {
     if (!(o instanceof Mesh)) return;
     const m = o.material as MeshStandardMaterial;
-    for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.aoMap]) if (t) t.anisotropy = 8;
+    // Cor e relevo pedem nitidez; no brilho e nas sombras a diferença não se vê, e cada leitura pesa no quadro.
+    for (const t of [m.roughnessMap, m.metalnessMap, m.aoMap]) if (t) t.anisotropy = 1;
+    for (const t of [m.map, m.normalMap]) if (t) t.anisotropy = 8;
   });
 }
 
@@ -95,20 +136,14 @@ export interface Modelos {
 }
 
 export async function carregarModelos(): Promise<Modelos> {
-  const url = `${import.meta.env.BASE_URL}modelos/xadrez/chess_set.gltf`;
+  const url = `${import.meta.env.BASE_URL}modelos/xadrez/xadrez.glb`;
   const { scene } = await new GLTFLoader().loadAsync(url);
   afinarTexturas(scene);
 
   const buscar = (nome: string): Malha => {
-    const partes: Malha[] = [];
-    scene.getObjectByName(nome)?.traverse((o) => {
-      if (o instanceof Mesh) partes.push(o as Malha);
-    });
-    const primeira = partes[0];
-    if (!primeira) throw new Error(`Modelo sem a parte ${nome}`);
-    if (partes.length === 1) return primeira.clone();
-    // O bispo vem em duas partes do mesmo material; juntas, contam como uma peça.
-    return new Mesh(mergeGeometries(partes.map((p) => p.geometry)), primeira.material);
+    const malha = scene.getObjectByName(nome);
+    if (!(malha instanceof Mesh)) throw new Error(`Modelo sem a parte ${nome}`);
+    return (malha as Malha).clone();
   };
 
   const tabuleiro = buscar('board');
@@ -119,6 +154,9 @@ export async function carregarModelos(): Promise<Modelos> {
 
   // Marfim claro, para as brancas não sumirem nas casas claras.
   (buscar('piece_king_white').material as MeshStandardMaterial).color.set('#fff3df');
+
+  polir(buscar('piece_king_white').material as MeshStandardMaterial, '#1c4fae');
+  polir(buscar('piece_king_black').material as MeshStandardMaterial, '#a3151b');
 
   // Preparar tudo já aqui faz um arquivo incompleto falhar na abertura, e não no meio da partida.
   const moldes = new Map<string, Malha>();

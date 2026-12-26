@@ -1,8 +1,9 @@
-import { Fog, Group, MathUtils, type Mesh, type Object3D, type PerspectiveCamera, PointLight, type Scene, Vector3 } from 'three';
+import { Fog, Group, MathUtils, type Mesh, type MeshStandardMaterial, type Object3D, type PerspectiveCamera, PointLight, type Scene, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { subirImagem } from '../cena/enquadramento';
 import { afinarTexturas } from '../cena/modelos';
 import type { Cor } from '../regras/regras';
+import { Acabamento } from './acabamento';
 import { moldeSemArmas } from './armadura';
 import type { Aura } from './aura';
 import type { Lutador } from './boneco';
@@ -69,6 +70,21 @@ export interface Combate {
   deitar?: () => void;
 }
 
+/** O rei e a rainha usam o mesmo aço nas espadas: as texturas dele vão uma vez só para a placa de vídeo. */
+function dividirTexturas(de: Object3D, para: Object3D): void {
+  const aco = (o: Object3D) => {
+    let achado: MeshStandardMaterial | undefined;
+    o.traverse((m) => {
+      const material = (m as Mesh).material as MeshStandardMaterial | undefined;
+      if (material?.name === 'aco') achado = material;
+    });
+    return achado;
+  };
+  const [origem, destino] = [aco(de), aco(para)];
+  if (!origem || !destino) return;
+  for (const mapa of ['map', 'normalMap', 'emissiveMap', 'roughnessMap', 'metalnessMap'] as const) destino[mapa] = origem[mapa];
+}
+
 /** Encena um duelo sobre o tabuleiro e devolve tudo ao lugar no final. */
 export class Palco {
   private readonly particulas = new Particulas();
@@ -76,6 +92,7 @@ export class Palco {
   private readonly rastros: Record<Cor, Rastro> = { brancas: new Rastro('#8fc4ff'), pretas: new Rastro('#ff8a70') };
   /** Efeitos que são só da rainha ou só do rei. */
   private readonly auras = new Map<Lutador, Aura>();
+  private readonly acabamentos = new Map<Lutador, Acabamento>();
   private readonly rachadura = new Rachadura();
   private readonly estouro = new Estouro();
   private readonly passagens = [new Transformacao(), new Transformacao()] as const;
@@ -120,6 +137,11 @@ export class Palco {
         this.fumaca.soltar(lugar, 2, 0.3, POEIRA, 0.4, 0.6);
       };
     }
+    for (const cor of ['brancas', 'pretas'] as const) {
+      for (const l of [this.guerreiros, this.cruzados, this.pesados, this.religiosos, this.duelistas, this.soberanos]) {
+        this.acabamentos.set(l[cor], new Acabamento(l[cor].raiz, cor, l[cor].peito()));
+      }
+    }
     // Luz e neblina ficam sempre na cena: ligá-las só no duelo obrigaria a refazer todos os materiais.
     this.cena.add(this.luz);
     this.cena.fog = this.neblina;
@@ -136,6 +158,7 @@ export class Palco {
     const [cavaleiro, cruzado, rainha, rei] = await Promise.all(
       ['cavaleiro', 'cruzado', 'rainha', 'rei'].map((nome) => new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}modelos/${nome}/${nome}.glb`)),
     );
+    dividirTexturas(rainha!.scene, rei!.scene);
     for (const g of [cavaleiro, cruzado, rainha, rei]) afinarTexturas(g!.scene);
     return new Palco(cavaleiro!.scene, cruzado!.scene, rainha!.scene, rei!.scene, cena, camera, desenhar, clarao, som);
   }
@@ -218,6 +241,7 @@ export class Palco {
     this.cena.add(...elenco);
     this.particulas.limpar();
     this.fumaca.limpar();
+    for (const l of [atacante, vitima]) this.acabamentos.get(l)?.limpar();
 
     try {
       let t = inicio;
@@ -410,6 +434,8 @@ export class Palco {
         this.particulas.faiscar(peito, eixo, 30);
         this.estouro.estourar(peito, 0.6, '#ffd9b0');
         this.fumaca.soltar(peito, 6, 0.5, NEVOA_DE_SANGUE, 0.32, 0.9);
+        this.acabamentos.get(vitima)?.abrir(1);
+        this.acabamentos.get(atacante)?.abrir(0.3);
         this.auras.get(atacante)?.vencer(peito, eixo);
         const caindo = this.auras.get(vitima);
         if (caindo) {
