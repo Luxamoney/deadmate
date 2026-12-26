@@ -232,6 +232,10 @@ export class SalaAoVivo {
     this.gravar(set(this.em(`jogos/${jogo}/proposta`), { por: this.assento, i }));
   }
 
+  recusarEmpate(jogo: number, i: number): void {
+    this.gravar(set(this.em(`jogos/${jogo}/recusa`), { por: this.assento, i }));
+  }
+
   /** Sem `culpado`, a própria pessoa é a causa do fim. */
   encerrar(jogo: number, motivo: Fim['motivo'], culpado: Assento = this.assento): void {
     this.gravar(set(this.em(`jogos/${jogo}/fim`), { motivo, por: culpado }));

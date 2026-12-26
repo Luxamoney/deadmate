@@ -10,6 +10,7 @@ import { salaGuardada } from './online/lembranca';
 import type { Saguao, Tela } from './online/saguao';
 import { Partida } from './partida/partida';
 import { type Cor, outraCor } from './regras/regras';
+import { acompanharVersao } from './versao';
 
 const tela = document.querySelector<HTMLCanvasElement>('#tela')!;
 const raiz = document.querySelector<HTMLElement>('#interface')!;
@@ -115,6 +116,7 @@ async function iniciar(): Promise<void> {
         tirarConviteDoEndereco();
       },
       empate: () => saguao?.empate(),
+      recusarEmpate: () => saguao?.recusarEmpate(),
       desistir: () => saguao?.desistir(),
       revanche: () => saguao?.revanche(),
     },
@@ -173,6 +175,7 @@ async function iniciar(): Promise<void> {
   interfaceDoJogo.mostrar(partida.estado());
 
   if (!fenDeTeste) void abrirPrimeiraTela();
+  if (import.meta.env.PROD) acompanharVersao(() => interfaceDoJogo.escolhendo() && !partida.estado().ultimoLance);
 
   /** Quem chega por um convite, ou volta a um duelo interrompido, vai direto para a sala. */
   async function abrirPrimeiraTela(): Promise<void> {
