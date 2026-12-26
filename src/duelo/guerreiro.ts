@@ -1,6 +1,7 @@
-import { Color, MathUtils, Mesh, type MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three';
+import { Color, MathUtils, Mesh, type MeshStandardMaterial, type Object3D, Quaternion, SkinnedMesh, Vector3 } from 'three';
 import type { Cor } from '../regras/regras';
 import { base, Boneco, entre, giro, type Lutador, v } from './boneco';
+import { contornoDoOsso } from './contorno';
 import type { Pose, V3 } from './pose';
 import { TECIDO, Traje } from './trajes';
 
@@ -40,6 +41,8 @@ function tingir(material: MeshStandardMaterial, cor: Cor): void {
 export class Guerreiro extends Boneco implements Lutador {
   readonly porte: number = 1;
   protected readonly traje: Traje;
+  /** O que não pode atravessar o piso quando o guerreiro cai: o escudo e os pés. */
+  private readonly apoios = new Map<string, Vector3[]>();
 
   constructor(molde: Object3D, cor: Cor) {
     super(molde, (material) => {
@@ -57,6 +60,15 @@ export class Guerreiro extends Boneco implements Lutador {
       // `attach` mantém a peça onde está, agora seguindo o osso.
       this.osso(osso).no.attach(this.traje[parte]);
     }
+    this.eixo.updateMatrixWorld(true);
+    this.eixo.traverse((o) => {
+      if (!(o instanceof SkinnedMesh)) return;
+      for (const [junta, pontas] of [['hand_l', ['hand_l']], ['foot_l', ['foot_l', 'ball_l']], ['foot_r', ['foot_r', 'ball_r']]] as const) {
+        const { no } = this.osso(junta);
+        const pontos = pontas.flatMap((nome) => contornoDoOsso(o, this.osso(nome).no).map((p) => no.worldToLocal(this.osso(nome).no.localToWorld(p))));
+        this.apoios.set(junta, [...(this.apoios.get(junta) ?? []), ...pontos]);
+      }
+    });
   }
 
   /** O modelo vem de mãos abertas. Fecha os dedos em volta do cabo e da alça. */
@@ -120,6 +132,7 @@ export class Guerreiro extends Boneco implements Lutador {
     this.membro('upperarm_r', 'lowerarm_r', 'hand_r', v(p.maoD).add(avanco), new Vector3(-0.75, -0.8, -0.35).applyQuaternion(tronco));
     this.girar('hand_r', entre(base(LAMINA, FACE), base(v(p.lamina), v(p.face))));
     this.bracoEsquerdo(p, tronco, avanco);
+    for (const [junta, pontos] of this.apoios) this.pousar(junta, pontos);
   }
 
   protected bracoEsquerdo(p: Pose, tronco: Quaternion, avanco: Vector3): void {

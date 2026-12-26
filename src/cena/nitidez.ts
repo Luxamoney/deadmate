@@ -7,6 +7,8 @@ const LENTO = 40;
 /** Acima da nitidez de partida, só vale continuar se o duelo seguir bem fluido. */
 const PESADO = 24;
 const FOLGADO = 20;
+/** Faixa de quem está preso em 30 quadros, como o iPhone no modo de pouca energia. */
+const preso = (tempo: number) => tempo > 31 && tempo < 37;
 
 /**
  * Escolhe quantos pixels desenhar para cada ponto da tela. Baixa nos duelos só quando o
@@ -24,6 +26,10 @@ export class Nitidez {
   /** Mediana de antes de baixar, para saber se adiantou. */
   private antes: number | null = null;
   private naoAdianta = false;
+  /** O aparelho limita os quadros por conta própria: 30 por segundo não é sinal de peso. */
+  private limitado = false;
+  private posando = false;
+  private posePesada = false;
 
   constructor(densidade: number) {
     this.maxima = Math.min(densidade, 3);
@@ -34,6 +40,7 @@ export class Nitidez {
   }
 
   get duelo(): number {
+    if (this.posando) return this.maxima;
     return this.niveis[this.nivel]!;
   }
 
@@ -43,16 +50,28 @@ export class Nitidez {
 
   comecar(): void {
     this.antes = null;
+    this.posando = false;
     this.mediana = Infinity;
     this.recomecarMedida();
   }
 
-  /** Recebe a hora de cada quadro do duelo, em milissegundos. Devolve se a nitidez mudou. */
-  quadro(agora: number): boolean {
+  /**
+   * Recebe a hora de cada quadro do duelo, em milissegundos, e se os lutadores já estão na pose final,
+   * que usa a nitidez máxima enquanto o aparelho aguentar. Devolve se a nitidez mudou.
+   */
+  quadro(agora: number, pose = false): boolean {
+    const posar = pose && !this.posePesada && this.nivel >= this.partida;
+    if (posar !== this.posando) {
+      const antes = this.duelo;
+      this.posando = posar;
+      this.recomecarMedida();
+      return this.duelo !== antes;
+    }
     const tempo = this.anterior === null ? null : agora - this.anterior;
     this.anterior = agora;
     if (tempo === null || tempo > INTERRUPCAO) return false;
     this.tempos.push(tempo);
+    if (this.posando) return this.conferirPose();
     if (this.tempos.length < AMOSTRA) return false;
     // A mediana ignora engasgos soltos, que menos pixels não resolveriam.
     this.mediana = this.tempos.sort((a, b) => a - b)[AMOSTRA / 2]!;
@@ -61,21 +80,42 @@ export class Nitidez {
   }
 
   terminar(): void {
-    if (this.mediana < FOLGADO && this.nivel < this.teto) this.nivel++;
+    if (this.mediana < FOLGADO) this.limitado = false;
+    else if (this.nivel >= this.partida && preso(this.mediana)) this.limitado = true;
+    else return;
+    if (this.nivel < this.teto) this.nivel++;
+  }
+
+  /** O primeiro quadro é o da troca de nitidez, e não conta. */
+  private conferirPose(): boolean {
+    const [, ...tempos] = this.tempos;
+    if (tempos.length < 6 || tempos.filter((t) => t > LENTO).length <= tempos.length / 2) return false;
+    this.posePesada = true;
+    this.posando = false;
+    this.recomecarMedida();
+    return this.duelo !== this.maxima;
   }
 
   private decidir(): boolean {
     if (this.antes !== null && this.mediana > this.antes * 0.9) {
-      this.naoAdianta = true;
+      if (this.nivel < this.partida) this.naoAdianta = true;
+      else {
+        this.limitado = true;
+        this.teto = this.nivel + 1;
+      }
       return this.mudar(+1);
     }
     this.antes = null;
     if (this.nivel > this.partida) {
-      if (this.mediana <= PESADO) return false;
+      if (this.mediana <= PESADO || (this.limitado && preso(this.mediana))) return false;
       this.teto = this.nivel - 1;
-      return this.mudar(-1);
+      return this.baixar();
     }
     if (this.mediana <= LENTO || this.nivel === 0 || this.naoAdianta) return false;
+    return this.baixar();
+  }
+
+  private baixar(): true {
     const antes = this.mediana;
     this.mudar(-1);
     this.antes = antes;
