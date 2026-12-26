@@ -15,7 +15,8 @@ export interface Aura {
   avancar(dt: number, real: number, dono: Nobre, camera: Quaternion): void;
   /** Um golpe comum que encontra metal. */
   golpear(contato: Vector3, esquerda: boolean, camera: Quaternion): void;
-  vencer(peito: Vector3, eixo: Vector3): void;
+  /** `contido`: nas finalizações a luz abre espaço para o corte. */
+  vencer(peito: Vector3, eixo: Vector3, contido?: boolean): void;
   morrer(peito: Vector3, eixo: Vector3): void;
   tombar(lugar: Vector3): void;
   limpar(): void;

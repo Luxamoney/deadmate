@@ -1,6 +1,6 @@
 import {
   BufferGeometry, Color, DataTexture, Group, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, type Object3D,
-  RepeatWrapping, RGBAFormat, SkinnedMesh, Vector3,
+  RepeatWrapping, RGBAFormat, SkinnedMesh, Vector3, Vector4,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Cor } from '../regras/regras';
@@ -81,7 +81,7 @@ const FRAGMENTO = `varying vec3 vNoCorpo;
 varying vec3 vNormalNoCorpo;
 uniform sampler2D fina;
 uniform vec3 contorno;
-uniform vec4 ferida;
+uniform vec4 feridas[3];
 uniform float capricho;
 float grao(vec3 p) {
   vec3 i = floor(p), f = fract(p);
@@ -112,14 +112,19 @@ if (capricho > 0.5) {
 
 const SANGUE = `#include <metalnessmap_fragment>
 float ehPano = PANO;
-if (ferida.w > 0.0) {
-  // Respingos em volta do golpe, mais cheios no meio e escorrendo para baixo.
-  vec3 d = vNoCorpo - ferida.xyz;
-  d.y *= d.y < 0.0 ? 0.55 : 1.25;
-  float perto = exp(-dot(d, d) / (0.16 * ferida.w));
+if (feridas[0].w + feridas[1].w + feridas[2].w > 0.0) {
   float mancha = grao(vNoCorpo * vec3(13.0, 7.0, 13.0)) * 0.6 + grao(vNoCorpo * 38.0) * 0.4;
   float gota = grao(vNoCorpo * vec3(70.0, 52.0, 70.0));
-  float sangue = max(smoothstep(0.0, 0.1, mancha - 1.02 + perto * 0.85), smoothstep(0.8, 0.86, gota) * smoothstep(0.08, 0.4, perto)) * min(1.0, ferida.w * 3.0);
+  float sangue = 0.0;
+  for (int i = 0; i < 3; i++) {
+    vec4 ferida = feridas[i];
+    if (ferida.w <= 0.0) continue;
+    // Respingos em volta do golpe, mais cheios no meio e escorrendo para baixo.
+    vec3 d = vNoCorpo - ferida.xyz;
+    d.y *= d.y < 0.0 ? 0.55 : 1.25;
+    float perto = exp(-dot(d, d) / (0.16 * ferida.w));
+    sangue = max(sangue, max(smoothstep(0.0, 0.1, mancha - 1.02 + perto * 0.85), smoothstep(0.8, 0.86, gota) * smoothstep(0.08, 0.4, perto)) * min(1.0, ferida.w * 3.0));
+  }
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.004, 0.004), sangue);
   roughnessFactor = mix(roughnessFactor, 0.2, sangue);
   metalnessFactor = mix(metalnessFactor, 0.0, sangue);
@@ -145,10 +150,10 @@ const USO = `if (capricho > 0.5) {
   roughnessFactor = clamp(roughnessFactor + (0.5 - mancha) * 0.34, 0.08, 1.0);
 }`;
 
-type Ferida = { value: { x: number; y: number; z: number; w: number } };
+type Feridas = { value: Vector4[] };
 
 /** Soma detalhe, contorno e ferimentos a um material, sem perder o que ele já fazia. */
-function acabar(material: MeshStandardMaterial, paraCorpo: Matrix4, cor: Cor, ferida: Ferida): void {
+function acabar(material: MeshStandardMaterial, paraCorpo: Matrix4, cor: Cor, feridas: Feridas): void {
   const antes = material.onBeforeCompile;
   const velho = material.userData[VELHO] === true;
   const pano = (material.userData[PANO] as string | undefined) ?? '0.0';
@@ -156,7 +161,7 @@ function acabar(material: MeshStandardMaterial, paraCorpo: Matrix4, cor: Cor, fe
     paraCorpo: { value: paraCorpo },
     fina: { value: texturaFina() },
     contorno: { value: new Color(CONTORNO[cor]).multiplyScalar(0.3) },
-    ferida,
+    feridas,
     capricho,
   };
   material.onBeforeCompile = (shader, renderer) => {
@@ -168,7 +173,7 @@ function acabar(material: MeshStandardMaterial, paraCorpo: Matrix4, cor: Cor, fe
       .replace('#include <common>', `#include <common>\n${VERTICE}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNoCorpo = (paraCorpo * vec4(position, 1.0)).xyz;\nvNormalNoCorpo = mat3(paraCorpo) * normal;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <metalnessmap_fragment>', SANGUE.replace('PANO', pano).replace('if (ferida', `${velho ? USO : ''}\nif (ferida`))
+      .replace('#include <metalnessmap_fragment>', SANGUE.replace('PANO', pano).replace('if (feridas', `${velho ? USO : ''}\nif (feridas`))
       .replace('#include <normal_fragment_maps>', DETALHE)
       .replace('#include <opaque_fragment>', LUZ);
   };
@@ -188,7 +193,7 @@ function matrizDoCorpo(malha: Mesh, raiz: Matrix4): Matrix4 {
 
 /** Ferimento de um guerreiro: `abrir` suja a armadura em volta do peito. */
 export class Acabamento {
-  private readonly ferida: Ferida = { value: { x: 0, y: 1.4, z: 0.12, w: 0 } };
+  private readonly feridas: Feridas = { value: [new Vector4(), new Vector4(), new Vector4()] };
 
   /** Chamar com o guerreiro ainda na postura original. */
   constructor(raiz: Object3D, cor: Cor, private readonly peito: Vector3) {
@@ -198,19 +203,21 @@ export class Acabamento {
       const material = o.material.clone();
       // `clone` não leva o que foi somado ao shader.
       material.onBeforeCompile = o.material.onBeforeCompile;
-      acabar(material, matrizDoCorpo(o, raiz.matrixWorld), cor, this.ferida);
+      acabar(material, matrizDoCorpo(o, raiz.matrixWorld), cor, this.feridas);
       o.material = material;
     });
   }
 
   /** `onde` é o ponto do golpe em metros, com o corpo ereto na postura original; sem ele, fica no peito. */
   abrir(tamanho: number, onde = this.peito): void {
-    Object.assign(this.ferida.value, { x: onde.x, y: onde.y, z: onde.z });
-    this.ferida.value.w = Math.max(this.ferida.value.w, tamanho);
+    // Cada golpe ocupa um lugar; sem lugar livre, o novo substitui o menor.
+    const vagas = this.feridas.value;
+    const vaga = vagas.find((f) => f.w && Math.hypot(f.x - onde.x, f.y - onde.y, f.z - onde.z) < 0.1) ?? vagas.reduce((a, b) => (b.w < a.w ? b : a));
+    vaga.set(onde.x, onde.y, onde.z, Math.max(tamanho, vaga.x === onde.x ? vaga.w : 0));
   }
 
   limpar(): void {
-    this.ferida.value.w = 0;
+    for (const f of this.feridas.value) f.w = 0;
   }
 }
 

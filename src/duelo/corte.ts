@@ -1,16 +1,16 @@
 import {
-  type Bone,
+  Bone,
   BufferAttribute,
   BufferGeometry,
   Color,
   DoubleSide,
   Group,
   type Material,
-  Matrix3,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
   type Object3D,
+  Skeleton,
   SkinnedMesh,
   Vector3,
 } from 'three';
@@ -23,15 +23,20 @@ export interface Emenda {
   /** O que se move com este osso sai inteiro, mesmo que passe do plano: elmo, mão, arma, escudo. */
   seguinte: string;
   fracao: number;
+  /** Armadura oca: em vez de fechar a borda do metal, mostra um pescoço com este raio, em metros. */
+  toco?: number;
 }
 
 export type Emendas = Partial<Record<Parte, Emenda>>;
 
-export const EMENDAS: Emendas = {
-  cabeca: { osso: 'neck_01', seguinte: 'head', fracao: 0.45 },
+const BRACOS: Emendas = {
   bracoD: { osso: 'lowerarm_r', seguinte: 'hand_r', fracao: 0.3 },
   bracoE: { osso: 'lowerarm_l', seguinte: 'hand_l', fracao: 0.3 },
 };
+/** Rainha e rei têm pescoço no modelo. */
+export const DE_CORPO: Emendas = { ...BRACOS, cabeca: { osso: 'neck_01', seguinte: 'head', fracao: 0.45, toco: 0.05 } };
+/** Peão, torre e bispo são armaduras ocas. */
+export const DE_ARMADURA: Emendas = { ...BRACOS, cabeca: { osso: 'neck_01', seguinte: 'head', fracao: 0.45, toco: 0.068 } };
 
 /** Da borda para o meio: distância, saliência em metros e cor. O osso fica um pouco para fora. */
 const ANEIS = [
@@ -108,7 +113,7 @@ const descendentes = (o: Object3D): Set<string> => {
 };
 
 /** Lugar e direção da emenda na postura original, no espaço da malha. */
-function planoDe(malha: SkinnedMesh, e: Emenda): { ponto: Vector3; normal: Vector3 } | null {
+function planoDe(malha: SkinnedMesh, e: Emenda): { ponto: Vector3; normal: Vector3; comprimento: number } | null {
   const lugar = (nome: string) => {
     const i = malha.skeleton.bones.findIndex((b) => b.name === nome);
     if (i < 0) return null;
@@ -117,37 +122,58 @@ function planoDe(malha: SkinnedMesh, e: Emenda): { ponto: Vector3; normal: Vecto
   };
   const [de, ate] = [lugar(e.osso), lugar(e.seguinte)];
   if (!de || !ate) return null;
-  return { ponto: de.clone().lerp(ate, e.fracao), normal: ate.sub(de).normalize() };
+  return { ponto: de.clone().lerp(ate, e.fracao), comprimento: de.distanceTo(ate), normal: ate.sub(de).normalize() };
 }
 
-function tampar(v: Vertices, bordas: [number, number][], normal: Vector3, metro: number): BufferGeometry | null {
+interface Ponto {
+  lugar: Vector3;
+  ossos: number[];
+  pesos: number[];
+}
+
+/** Contorno redondo de um membro que o modelo não tem, preso só ao osso cortado. */
+function rodela(centro: Vector3, normal: Vector3, raio: number, osso: number): [Ponto, Ponto][] {
+  const lado = new Vector3(normal.y, normal.z, normal.x).cross(normal).normalize();
+  const outro = normal.clone().cross(lado);
+  const pontos = Array.from({ length: 24 }, (_, i): Ponto => {
+    const a = (i / 24) * Math.PI * 2;
+    const r = raio * (1 + 0.05 * Math.sin(a * 3) + 0.04 * Math.sin(a * 7 + 1));
+    return { lugar: centro.clone().addScaledVector(lado, Math.cos(a) * r).addScaledVector(outro, Math.sin(a) * r), ossos: [osso, 0, 0, 0], pesos: [1, 0, 0, 0] };
+  });
+  return pontos.map((p, i) => [p, pontos[(i + 1) % 24]!]);
+}
+
+/** `funda`: comprimento da pele que desce da borda para dentro da armadura. */
+function tampar(bordas: [Ponto, Ponto][], normal: Vector3, metro: number, funda = 0): BufferGeometry | null {
   if (bordas.length < 3) return null;
-  const lugar = (i: number) => new Vector3().fromArray(v.ler('position', i));
   const meio = new Vector3();
-  for (const [a, b] of bordas) meio.add(lugar(a)).add(lugar(b));
+  for (const [a, b] of bordas) meio.add(a.lugar).add(b.lugar);
   meio.divideScalar(bordas.length * 2);
+  const aneis = funda ? [{ r: 1.12, fora: -funda / metro, cor: new Color('#1a0202') }, ...ANEIS] : ANEIS;
   const posicoes: number[] = [];
   const cores: number[] = [];
   const ossos: number[] = [];
   const pesos: number[] = [];
   const indice: number[] = [];
+  const pele: number[] = [];
   for (const [a, b] of bordas) {
     const inicio = posicoes.length / 3;
-    for (const anel of ANEIS) {
-      for (const i of [a, b]) {
-        const p = lugar(i);
+    // A face da tampa olha para fora do corte, seja qual for a ordem em que o triângulo foi dividido.
+    const direita = a.lugar.clone().sub(meio).cross(b.lugar.clone().sub(meio)).dot(normal) > 0;
+    for (const anel of aneis) {
+      for (const { lugar: p, ossos: dele, pesos: seus } of direita ? [a, b] : [b, a]) {
         // Relevo irregular, igual nas duas pontas vizinhas para não abrir fresta.
         const ruido = Math.sin(p.x * 91.7 / metro + p.y * 57.3 / metro + p.z * 73.1 / metro);
         const vivo = anel.r > 0.3 && anel.r < 1 ? 1 : 0;
         meio.clone().lerp(p, anel.r * (1 + vivo * ruido * 0.05)).addScaledVector(normal, (anel.fora + vivo * ruido * 0.004) * metro).toArray(posicoes, posicoes.length);
         anel.cor.clone().multiplyScalar(1 + ruido * 0.25).toArray(cores, cores.length);
-        ossos.push(...v.ler('skinIndex', i));
-        pesos.push(...v.ler('skinWeight', i));
+        ossos.push(...dele);
+        pesos.push(...seus);
       }
     }
-    for (let k = 0; k < ANEIS.length - 1; k++) {
+    for (let k = 0; k < aneis.length - 1; k++) {
       const n = inicio + k * 2;
-      indice.push(n, n + 1, n + 3, n, n + 3, n + 2);
+      (funda && !k ? pele : indice).push(n, n + 1, n + 3, n, n + 3, n + 2);
     }
   }
   const g = new BufferGeometry();
@@ -155,7 +181,9 @@ function tampar(v: Vertices, bordas: [number, number][], normal: Vector3, metro:
   g.setAttribute('color', new BufferAttribute(new Float32Array(cores), 3));
   g.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(ossos), 4));
   g.setAttribute('skinWeight', new BufferAttribute(new Float32Array(pesos), 4));
-  g.setIndex(indice);
+  // A pele fica por último: só o corpo a mostra, a parte que sai leva só o corte.
+  g.setIndex([...indice, ...pele]);
+  g.userData.corte = indice.length;
   // A tampa é quase plana: a normal do corte serve para todos os pontos, e o relevo dá o resto.
   const normais = new Float32Array(posicoes.length);
   for (let i = 0; i < normais.length; i += 3) {
@@ -166,14 +194,11 @@ function tampar(v: Vertices, bordas: [number, number][], normal: Vector3, metro:
   return g;
 }
 
-function fatiar(malha: SkinnedMesh, emendas: Emendas): Fatiada {
+function fatiar(malha: SkinnedMesh, emendas: Emendas, principal: boolean): Fatiada {
   const g = malha.geometry;
   const v = new Vertices(g);
   const nomes = malha.skeleton.bones.map((b) => b.name);
   const osso = (nome: string): Bone | undefined => malha.skeleton.bones.find((b) => b.name === nome);
-  const i0 = malha.skeleton.boneInverses[0]!;
-  // Quantas unidades da malha valem um metro.
-  const metro = 1 / new Vector3().setFromMatrixScale(i0.clone().multiply(malha.bindMatrix).invert().premultiply(malha.skeleton.bones[0]!.matrixWorld.clone().multiply(i0))).x || 1;
   let triangulos: [number, number, number][] = [];
   const indice = g.index;
   const quantos = indice ? indice.count : g.attributes.position!.count;
@@ -225,7 +250,14 @@ function fatiar(malha: SkinnedMesh, emendas: Emendas): Fatiada {
       }
     }
     triangulos = ficam;
-    partes[parte] = { sai, tampa: tampar(v, bordas, plano.normal, metro) };
+    // Quantas unidades da malha valem um metro, medido entre as duas juntas.
+    const metros = cortado.getWorldPosition(new Vector3()).distanceTo(seguinte.getWorldPosition(new Vector3()));
+    const metro = plano.comprimento / metros;
+    const ponto = (i: number): Ponto => ({ lugar: new Vector3().fromArray(v.ler('position', i)), ossos: v.ler('skinIndex', i), pesos: v.ler('skinWeight', i) });
+    const contorno = e.toco
+      ? principal ? rodela(plano.ponto, plano.normal, e.toco * metro, nomes.indexOf(e.osso)) : []
+      : bordas.map(([a, b]): [Ponto, Ponto] => [ponto(a), ponto(b)]);
+    partes[parte] = { sai, tampa: tampar(contorno, plano.normal, metro, e.toco ? 0.16 * metro : 0) };
   }
 
   const inteira = new BufferGeometry();
@@ -267,14 +299,23 @@ export class Cortavel {
   /** Elmo, arma e outros objetos presos aos ossos, para devolver ao lugar. */
   private levados: { no: Object3D; pai: Object3D; matriz: Matrix4 }[] = [];
 
-  constructor(private readonly raiz: Object3D, private readonly emendas: Emendas = EMENDAS) {
+  /** Lugar de cada emenda na postura original, em metros, para manchar a armadura em volta. */
+  readonly emPe: Partial<Record<Parte, Vector3>> = {};
+
+  constructor(private readonly raiz: Object3D, private readonly emendas: Emendas) {
     raiz.updateMatrixWorld(true);
+    for (const parte of NOMES) {
+      const lugar = this.toco(parte)?.lugar;
+      if (lugar) this.emPe[parte] = raiz.worldToLocal(lugar);
+    }
     const malhas: SkinnedMesh[] = [];
     raiz.traverse((o) => o instanceof SkinnedMesh && malhas.push(o));
+    const tamanho = (m: SkinnedMesh) => m.geometry.attributes.position!.count;
+    const maior = Math.max(...malhas.map(tamanho));
     for (const malha of malhas) {
       let fatiada = fatiadas.get(malha.geometry);
       if (!fatiada) {
-        fatiada = fatiar(malha, emendas);
+        fatiada = fatiar(malha, emendas, tamanho(malha) === maior);
         fatiadas.set(malha.geometry, fatiada);
         // Os dois exércitos dividem a mesma malha.
         fatiadas.set(fatiada.inteira, fatiada);
@@ -306,6 +347,15 @@ export class Cortavel {
     return this.cortadas.get(parte);
   }
 
+  /** Centro e direção, no mundo, da ferida que ficou no corpo. */
+  toco(parte: Parte): { lugar: Vector3; sentido: Vector3 } | null {
+    const e = this.emendas[parte];
+    const [de, ate] = [e && this.raiz.getObjectByName(e.osso), e && this.raiz.getObjectByName(e.seguinte)];
+    if (!e || !de || !ate) return null;
+    const [a, b] = [de.getWorldPosition(new Vector3()), ate.getWorldPosition(new Vector3())];
+    return { lugar: a.clone().lerp(b, e.fracao), sentido: b.sub(a).normalize() };
+  }
+
   /** Separa a parte na pose de agora. Ela fica parada no ar até alguém movê-la. */
   cortar(parte: Parte): Pedaco {
     const ja = this.cortadas.get(parte);
@@ -314,34 +364,44 @@ export class Cortavel {
     if (!e) throw new Error(`Este corpo não se separa em ${parte}`);
     this.raiz.updateMatrixWorld(true);
     const daRaiz = this.raiz.matrixWorld.clone().invert();
-    const prontas: { geometria: BufferGeometry; material: Material | Material[] }[] = [];
+    const grupo = new Group();
+    this.raiz.add(grupo);
+    grupo.updateMatrixWorld(true);
+    const pontos: Vector3[] = [];
     const feridas: { lugar: Vector3; sentido: Vector3; tamanho: number }[] = [];
     for (const { malha, fatiada, tocos } of this.malhas) {
       const fatia = fatiada.partes[parte];
-      if (fatia?.sai.length) prontas.push({ geometria: endurecer(malha, fatiada.inteira, fatia.sai, daRaiz), material: malha.material });
+      if (!fatia || !(fatia.sai.length || fatia.tampa)) continue;
+      const parada = congelar(malha.skeleton, fatiada.inteira, fatia, grupo, daRaiz);
+      const soltar = (g: BufferGeometry, material: Material | Material[]) => {
+        const m = new SkinnedMesh(g, material);
+        m.frustumCulled = false;
+        m.castShadow = m.receiveShadow = true;
+        grupo.add(m);
+        m.updateMatrixWorld(true);
+        m.bind(parada, malha.bindMatrix);
+      };
+      const g = new BufferGeometry();
+      for (const [nome, a] of Object.entries(fatiada.inteira.attributes)) g.setAttribute(nome, a);
+      g.setIndex(fatia.sai);
+      soltar(g, malha.material);
+      const agora = posicionador(malha, daRaiz);
+      for (const i of new Set(fatia.sai)) if (i % 3 === 0) pontos.push(agora(fatiada.inteira, i).lugar);
       const toco = tocos[parte];
-      if (fatia?.tampa && toco) {
-        const tampa = endurecer(malha, fatia.tampa, Array.from(fatia.tampa.index!.array), daRaiz);
-        prontas.push({ geometria: tampa, material: CARNE });
-        toco.visible = true;
-        const p = tampa.attributes.position!;
-        const n = tampa.attributes.normal!;
-        const lugar = new Vector3();
-        const sentido = new Vector3();
-        for (let i = 0; i < p.count; i++) {
-          lugar.add(new Vector3().fromBufferAttribute(p, i));
-          sentido.add(new Vector3().fromBufferAttribute(n, i));
-        }
-        feridas.push({ lugar: lugar.divideScalar(p.count), sentido: sentido.normalize().negate(), tamanho: p.count });
+      if (!fatia.tampa || !toco) continue;
+      const ferida = fatia.tampa.clone();
+      ferida.setDrawRange(0, ferida.userData.corte as number);
+      soltar(ferida, toco.material);
+      toco.visible = true;
+      const quantos = fatia.tampa.attributes.position!.count;
+      const [lugar, sentido] = [new Vector3(), new Vector3()];
+      for (let i = 0; i < quantos; i++) {
+        const v = agora(fatia.tampa, i);
+        lugar.add(v.lugar);
+        sentido.add(v.normal);
       }
+      feridas.push({ lugar: lugar.divideScalar(quantos), sentido: sentido.normalize().negate(), tamanho: quantos });
     }
-    const pontos = prontas.flatMap(({ geometria }) => {
-      const p = geometria.attributes.position!;
-      return Array.from({ length: Math.ceil(p.count / 3) }, (_, i) => new Vector3().fromBufferAttribute(p, i * 3));
-    });
-
-    const grupo = new Group();
-    this.raiz.add(grupo);
     const osso = this.raiz.getObjectByName(e.osso)!;
     const soltos: Object3D[] = [];
     const procurar = (o: Object3D) => {
@@ -363,15 +423,11 @@ export class Cortavel {
     }
     const apoios = extremos(pontos);
     const centro = apoios.reduce((s, p) => s.add(p), new Vector3()).divideScalar(apoios.length);
+    for (const no of soltos) grupo.attach(no);
+    // A origem do grupo passa para o centro da peça, em torno do qual ela gira.
+    for (const f of grupo.children) if (!(f instanceof SkinnedMesh)) f.position.sub(centro);
     grupo.position.copy(centro);
     grupo.updateMatrixWorld(true);
-    for (const no of soltos) grupo.attach(no);
-    for (const { geometria, material } of prontas) {
-      geometria.translate(-centro.x, -centro.y, -centro.z);
-      const m = new Mesh(geometria, material);
-      m.castShadow = m.receiveShadow = true;
-      grupo.add(m);
-    }
     const maior = feridas.sort((a, b) => b.tamanho - a.tamanho)[0];
     const pedaco: Pedaco = {
       grupo,
@@ -383,6 +439,11 @@ export class Cortavel {
     return pedaco;
   }
 
+  /** Mostra ou esconde todas as tampas, para compilá-las antes do primeiro duelo. */
+  aquecer(sim: boolean): void {
+    for (const { tocos } of this.malhas) for (const t of Object.values(tocos)) t.visible = sim;
+  }
+
   refazer(): void {
     if (!this.cortadas.size) return;
     for (const { no, pai, matriz } of this.levados.reverse()) {
@@ -392,7 +453,11 @@ export class Cortavel {
     this.levados = [];
     for (const { grupo } of this.cortadas.values()) {
       grupo.removeFromParent();
-      for (const m of grupo.children) if (m instanceof Mesh) (m.geometry as BufferGeometry).dispose();
+      for (const m of grupo.children) {
+        if (!(m instanceof SkinnedMesh)) continue;
+        m.geometry.dispose();
+        m.skeleton.dispose();
+      }
     }
     this.cortadas.clear();
     for (const { malha, fatiada, tocos } of this.malhas) {
@@ -415,40 +480,38 @@ export class Cortavel {
   }
 }
 
-/** Congela na pose de agora os triângulos pedidos, no espaço da raiz. */
-function endurecer(malha: SkinnedMesh, g: BufferGeometry, triangulos: number[], daRaiz: Matrix4): BufferGeometry {
-  const matrizes = malha.skeleton.bones.map((b, i) => daRaiz.clone().multiply(b.matrixWorld).multiply(malha.skeleton.boneInverses[i]!).multiply(malha.bindMatrix));
-  const giros = matrizes.map((m) => new Matrix3().getNormalMatrix(m));
-  const novos = new Map<number, number>();
-  const usados: number[] = [];
-  const indice = triangulos.map((i) => {
-    let n = novos.get(i);
-    if (n === undefined) {
-      novos.set(i, (n = usados.length));
-      usados.push(i);
-    }
-    return n;
+/** Cópia dos ossos que movem estes triângulos, parados na pose de agora e presos ao grupo. */
+function congelar(vivo: Skeleton, g: BufferGeometry, { sai, tampa }: Fatia, grupo: Group, daRaiz: Matrix4): Skeleton {
+  const usados = new Set<number>();
+  const usar = ({ skinIndex, skinWeight }: BufferGeometry['attributes'], indices: Iterable<number>) => {
+    for (const i of indices) for (let c = 0; c < 4; c++) if (skinWeight!.getComponent(i, c)) usados.add(skinIndex!.getComponent(i, c));
+  };
+  usar(g.attributes, sai);
+  if (tampa) usar(tampa.attributes, tampa.index!.array);
+  const nenhum = new Bone();
+  const copias = vivo.bones.map((b, i) => {
+    if (!usados.has(i)) return nenhum;
+    const copia = new Bone();
+    daRaiz.clone().multiply(b.matrixWorld).decompose(copia.position, copia.quaternion, copia.scale);
+    grupo.add(copia);
+    return copia;
   });
-  const saida = new BufferGeometry();
-  for (const [nome, a] of Object.entries(g.attributes)) {
-    if (nome === 'skinIndex' || nome === 'skinWeight') continue;
-    const dados = new Float32Array(usados.length * a.itemSize);
-    usados.forEach((i, n) => {
-      if (nome === 'position' || nome === 'normal') {
-        const original = new Vector3().fromBufferAttribute(a, i);
-        const soma = new Vector3();
-        for (let c = 0; c < 4; c++) {
-          const peso = g.attributes.skinWeight!.getComponent(i, c);
-          if (!peso) continue;
-          const b = g.attributes.skinIndex!.getComponent(i, c);
-          soma.addScaledVector(nome === 'position' ? original.clone().applyMatrix4(matrizes[b]!) : original.clone().applyMatrix3(giros[b]!).normalize(), peso);
-        }
-        if (nome === 'normal') soma.normalize();
-        soma.toArray(dados, n * 3);
-      } else for (let c = 0; c < a.itemSize; c++) dados[n * a.itemSize + c] = a.getComponent(i, c);
-    });
-    saida.setAttribute(nome, new BufferAttribute(dados, a.itemSize));
-  }
-  saida.setIndex(indice);
-  return saida;
+  return new Skeleton(copias, vivo.boneInverses);
+}
+
+/** Onde está agora, no espaço da raiz, um vértice da postura original. */
+function posicionador(malha: SkinnedMesh, daRaiz: Matrix4): (g: BufferGeometry, i: number) => { lugar: Vector3; normal: Vector3 } {
+  const matrizes = malha.skeleton.bones.map((b, i) => daRaiz.clone().multiply(b.matrixWorld).multiply(malha.skeleton.boneInverses[i]!).multiply(malha.bindMatrix));
+  return (g, i) => {
+    const [p, n] = [new Vector3().fromBufferAttribute(g.attributes.position!, i), new Vector3().fromBufferAttribute(g.attributes.normal!, i)];
+    const [lugar, normal] = [new Vector3(), new Vector3()];
+    for (let c = 0; c < 4; c++) {
+      const peso = g.attributes.skinWeight!.getComponent(i, c);
+      if (!peso) continue;
+      const m = matrizes[g.attributes.skinIndex!.getComponent(i, c)]!;
+      lugar.addScaledVector(p.clone().applyMatrix4(m), peso);
+      normal.addScaledVector(n.clone().transformDirection(m), peso);
+    }
+    return { lugar, normal: normal.normalize() };
+  };
 }

@@ -1,6 +1,8 @@
 import type { Tipo } from '../regras/regras';
-import type { Pose, PoseDupla, PoseMontada, PosePesada, PoseReal, Quadro } from './pose';
+import type { Parte } from './corte';
+import type { Pose, PoseDupla, PoseMontada, PosePesada, PoseReal, Quadro, V3 } from './pose';
 import type { Solta } from './solta';
+import { damaDecepaTorre } from './finalizacoes/damaDecepaTorre';
 import { MATES } from './roteiros/mates';
 import { reiContraBispo } from './roteiros/reiContraBispo';
 import { reiContraCavalo } from './roteiros/reiContraCavalo';
@@ -46,6 +48,28 @@ export type Acontecimento =
   | { em: number; tipo: 'casco'; quem: Lado }
   | { em: number; tipo: 'vento' | 'passo' | 'relincho' };
 
+/** Parte que se separa de quem perde. */
+export interface Decepada {
+  em: number;
+  parte: Parte;
+  /** Empurrão ao sair, em metros por segundo, no espaço de quem perde: frente dele em +z, esquerda em +x. */
+  impulso: V3;
+  /** Giro ao sair, em radianos por segundo. */
+  rodopio: V3;
+  /** Direção da lâmina ao passar, no mesmo espaço. */
+  fio: V3;
+  pausa?: number;
+}
+
+/** A câmera chega perto de um ponto de quem perde e volta. */
+export interface Close {
+  em: number;
+  ate: number;
+  /** Quanto se aproxima: 0,3 é um terço da distância. */
+  perto: number;
+  onde: 'cabeca' | 'peito';
+}
+
 export type Papel =
   | { quem: 'guerreiro' | 'religioso'; quadros: readonly Quadro<Pose>[] }
   | { quem: 'pesado'; quadros: readonly Quadro<PosePesada>[] }
@@ -69,6 +93,9 @@ export interface Roteiro {
   atacante: Papel;
   vitima: Papel;
   acontecimentos: readonly Acontecimento[];
+  /** Só nas finalizações: o que é cortado de quem perde, em ordem. */
+  decepadas?: readonly Decepada[];
+  closes?: readonly Close[];
 }
 
 const ROTEIROS: Partial<Record<`${Tipo}-${Tipo}`, Roteiro>> = {
@@ -107,6 +134,15 @@ const ROTEIROS: Partial<Record<`${Tipo}-${Tipo}`, Roteiro>> = {
 /** Sem roteiro, a captura usa a queda simples da peça. */
 export function roteiroPara(atacante: Tipo, vitima: Tipo): Roteiro | null {
   return ROTEIROS[`${atacante}-${vitima}`] ?? null;
+}
+
+const FINALIZACOES: Partial<Record<`${Tipo}-${Tipo}`, Roteiro>> = {
+  'dama-torre': damaDecepaTorre,
+};
+
+/** A versão com corte de cabeça e braços, para os lances que merecem. */
+export function finalizacaoPara(atacante: Tipo, vitima: Tipo): Roteiro | null {
+  return FINALIZACOES[`${atacante}-${vitima}`] ?? null;
 }
 
 /** A cena final: quem dá o xeque-mate derruba o rei. */
