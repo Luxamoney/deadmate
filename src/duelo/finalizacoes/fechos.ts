@@ -197,7 +197,7 @@ const torreAtravessa: Fecho = {
       .filter((q) => q.em >= 0.7)
       .map((q): QuadroAPe => ({ ...q, pose: { ...q.pose, raiz: [0, 0, q.em < 0.8 ? -0.86 : -0.92] as V3 } })),
   ],
-  decepadas: [],
+  decepadas: [{ em: 0.4, parte: 'bracoD', impulso: [-1.2, 2.2, 0.5], rodopio: [3, 2, 6], fio: [-0.7, 0.4, 0.4], esmaga: true }],
   closes: [{ em: 0.96, ate: 1.6, perto: 0.18, onde: 'cabeca' }],
   acontecimentos: [
     { em: 0.3, tipo: 'vento' },

@@ -163,3 +163,11 @@ describe('endereços que mostram cada cena', () => {
     } else expect(motivoDaFinalizacao(lances)).not.toBeNull();
   });
 });
+
+describe('toda captura corta', () => {
+  const pecas = ['peao', 'cavalo', 'bispo', 'torre', 'dama', 'rei'] as const;
+  it.each(pecas.flatMap((a) => pecas.filter((v) => v !== 'rei').map((v) => [a, v] as const)))('%s toma %s: sai um braço ou a cabeça, com e sem finalização', (a, v) => {
+    const lance = { peca: a, capturada: { peca: v }, de: 'e4', para: 'd5' } as Lance;
+    for (const finaliza of [false, true]) expect(roteiroDaCaptura(lance, true, finaliza)!.decepadas?.length).toBeGreaterThan(0);
+  });
+});
