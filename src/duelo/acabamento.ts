@@ -129,11 +129,21 @@ const LUZ = `{
 /** Conta no shader que diz quanto de cada ponto é pano, de 0 a 1. */
 export const PANO = 'pano';
 
+/** Marca o aço liso das peças montadas no código, que ganha manchas e uso. */
+export const VELHO = 'velho';
+
+const USO = `{
+  float mancha = grao(vNoCorpo * 21.0) * 0.6 + grao(vNoCorpo * 67.0) * 0.4;
+  diffuseColor.rgb *= mix(0.62, 1.12, smoothstep(0.25, 0.7, mancha));
+  roughnessFactor = clamp(roughnessFactor + (0.5 - mancha) * 0.34, 0.08, 1.0);
+}`;
+
 type Ferida = { value: { x: number; y: number; z: number; w: number } };
 
 /** Soma detalhe, contorno e ferimentos a um material, sem perder o que ele já fazia. */
 function acabar(material: MeshStandardMaterial, paraCorpo: Matrix4, cor: Cor, ferida: Ferida): void {
   const antes = material.onBeforeCompile;
+  const velho = material.userData[VELHO] === true;
   const pano = (material.userData[PANO] as string | undefined) ?? '0.0';
   const uniformes = {
     paraCorpo: { value: paraCorpo },
@@ -143,18 +153,19 @@ function acabar(material: MeshStandardMaterial, paraCorpo: Matrix4, cor: Cor, fe
   };
   material.onBeforeCompile = (shader, renderer) => {
     antes.call(material, shader, renderer);
+    // O que o material já somava também pode usar o lugar do ponto no corpo.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${FRAGMENTO}`);
     Object.assign(shader.uniforms, uniformes);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERTICE}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNoCorpo = (paraCorpo * vec4(position, 1.0)).xyz;\nvNormalNoCorpo = mat3(paraCorpo) * normal;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${FRAGMENTO}`)
-      .replace('#include <metalnessmap_fragment>', SANGUE.replace('PANO', pano))
+      .replace('#include <metalnessmap_fragment>', SANGUE.replace('PANO', pano).replace('if (ferida', `${velho ? USO : ''}\nif (ferida`))
       .replace('#include <normal_fragment_maps>', DETALHE)
       .replace('#include <opaque_fragment>', LUZ);
   };
   // Sem isto, materiais com receitas diferentes dividiriam o mesmo programa.
-  const chave = `${antes.toString()}|${pano}`;
+  const chave = `${antes.toString()}|${pano}|${velho}`;
   material.customProgramCacheKey = () => chave;
   material.needsUpdate = true;
 }

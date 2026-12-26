@@ -17,6 +17,8 @@ export interface Tons {
   veu?: string;
   /** Multiplica o que não é pano. */
   metal?: string;
+  /** Quanto da cor do metal do corpo se perde, de 0 a 1: ouro vira aço. */
+  semCor?: number;
   joia: string;
   gravura: string;
 }
@@ -33,21 +35,24 @@ export interface Feitio {
 function vestir(material: MeshStandardMaterial, { corpo, tons }: Feitio, piso: { value: Vector2 }, laminas: MeshStandardMaterial[]): void {
   const nome = material.name.split('.')[0];
   const metal = new Color(tons.metal ?? '#ffffff');
+  // Os panos do rei dividem o nome do corpo, com um número no fim, e guardam os bordados de ouro.
+  const semCor = material.name === corpo ? (tons.semCor ?? 0) : 0;
   if (nome === 'aco') {
     // A gravura da lâmina se acende na cor do exército.
     material.emissive = new Color(tons.gravura);
     laminas.push(material);
   }
-  if (nome === 'ouro' || nome === 'ouro_velho') material.color.multiply(metal);
-  if (nome === 'joia') {
+    if (nome === 'joia') {
     material.color = new Color(tons.joia);
     material.emissive = new Color(tons.joia).multiplyScalar(0.25);
   }
   if (nome !== corpo) return;
   material.userData[PANO] = 'tecido';
+  // A sombra das dobras vem no vermelho da textura de materiais.
+  if (!material.aoMap) material.aoMap = material.roughnessMap;
   // Os panos dos modelos são escuros: o tom é clareado para chegar à cor escolhida.
   const tinta = (cor = '#ffffff') => ({ value: new Color(cor).multiplyScalar(1.5) });
-  const uniformes = { vestido: tinta(tons.vestido), manto: tinta(tons.manto), veu: tinta(tons.veu), metal: { value: metal } };
+  const uniformes = { vestido: tinta(tons.vestido), manto: tinta(tons.manto), veu: tinta(tons.veu), metal: { value: semCor ? metal : new Color('#ffffff') }, semCor: { value: semCor } };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniformes, { piso });
     // A barra se deita no chão em vez de atravessá-lo.
@@ -63,7 +68,7 @@ function vestir(material: MeshStandardMaterial, { corpo, tons }: Feitio, piso: {
       #include <project_vertex>`,
     );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 vestido;\nuniform vec3 manto;\nuniform vec3 veu;\nuniform vec3 metal;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 vestido;\nuniform vec3 manto;\nuniform vec3 veu;\nuniform vec3 metal;\nuniform float semCor;')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -73,7 +78,10 @@ function vestir(material: MeshStandardMaterial, { corpo, tons }: Feitio, piso: {
         float claro = max(cru.r, max(cru.g, cru.b));
         float tecido = smoothstep(0.25, 0.6, soma / max(claro, 0.004));
         vec3 tinta = (vestido * marca.x + manto * marca.y + veu * marca.z) / max(soma, 0.0001);
-        diffuseColor.rgb = mix(cru * metal, tinta * claro, tecido);`,
+        // Ao virar aço, a armadura guarda os frisos, que nela ficam de ouro.
+        float friso = (1.0 - smoothstep(0.42, 0.68, (claro - min(cru.r, min(cru.g, cru.b))) / max(claro, 0.004))) * smoothstep(0.25, 0.45, claro);
+        vec3 nu = mix(cru * metal, mix(vec3(dot(cru, vec3(0.3, 0.6, 0.1))) * metal, claro * vec3(0.95, 0.62, 0.26), friso), semCor);
+        diffuseColor.rgb = mix(nu, tinta * claro, tecido);`,
       )
       // Pano grosso brilha menos que o mármore do original.
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, min(1.0, roughnessFactor * 1.3 + 0.12), tecido);');

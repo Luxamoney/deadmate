@@ -3,6 +3,9 @@
 Uso, dentro da pasta do projeto, com a sombra feita por assar_sombras.py:
   python ferramentas/acabar_cavaleiro.py cavaleiro-base.glb sombra.npy public/modelos/cavaleiro/cavaleiro.glb
 
+O rei veste a mesma armadura, em ouro:
+  python ferramentas/acabar_cavaleiro.py cavaleiro-base.glb sombra.npy public/modelos/rei/rei.glb rei-base.glb sombra-do-rei.npy
+
 O esmalte sai em verde na textura de cor: o jogo o troca pela cor do exército.
 """
 import sys
@@ -15,6 +18,7 @@ from scipy import ndimage as nd
 from glb import Glb
 
 base, sombra, destino = sys.argv[1:4]
+rei = sys.argv[4:6] if len(sys.argv) > 5 else None
 g = Glb(base)
 cor = np.asarray(g.imagem(1).convert("RGB"), np.float32) / 255
 rel = np.asarray(g.imagem(0).convert("RGB"), np.float32) / 127.5 - 1
@@ -177,9 +181,12 @@ def pintar(onde, rgb, vezes=1.0):
     nova[:] = nova * (1 - m) + v * m
 
 
-pintar(nd.binary_dilation(aco, iterations=4), (0.80, 0.80, 0.80), tom * (0.55 + 0.45 * antigo))
-pintar(campo > 0.4, (0.42, 0.41, 0.40), 0.85 + folha * 1.0)
-pintar(malha, (0.62, 0.62, 0.63), 0.28 + cinza * 0.95)
+ACO = (0.95, 0.73, 0.38) if rei else (0.80, 0.80, 0.80)
+FUNDO = (0.34, 0.17, 0.06) if rei else (0.42, 0.41, 0.40)
+LATAO = (0.98, 0.93, 0.82) if rei else (0.80, 0.60, 0.30)
+pintar(nd.binary_dilation(aco, iterations=4), ACO, tom * (0.55 + 0.45 * antigo))
+pintar(campo > 0.4, FUNDO, 0.85 + folha * (2.4 if rei else 1.0))
+pintar(malha, (0.8, 0.6, 0.3) if rei else (0.62, 0.62, 0.63), 0.28 + cinza * 0.95)
 pintar(madeira, cor.reshape(-1, 3)[madeira.ravel()].mean(0) * 1.15, 0.45 + cinza / cinza[madeira].mean() * 0.6)
 pintar(pele, (0.05, 0.04, 0.04))
 pintar(branco, (0.93, 0.91, 0.86), tom)
@@ -187,7 +194,7 @@ esmalte = friso & (no_friso > 4) & ~escudo
 latao = (friso & ~esmalte) | rebite
 pintar(campo_do_escudo, (0.02, 0.5, 0.02), 0.9 + ruido(60, 3) * 0.1)
 pintar(esmalte, (0.02, 0.62, 0.02), 0.9 + ruido(40, 2) * 0.07)
-pintar(latao, (0.80, 0.60, 0.30), tom)
+pintar(latao, LATAO, tom)
 nova *= (1 - 0.62 * sujo * ~pele)[..., None]
 marrom = np.array([0.23, 0.17, 0.12], np.float32)
 k = (sujo * 0.3 * (aco | malha | latao))[..., None]
@@ -203,6 +210,7 @@ aspero[aco] = 0.25
 aspero += np.where(aco, ruido(70, 4) * 0.055, 0)
 aspero = np.where(campo > 0.4, 0.55 - folha * 0.2, aspero)
 aspero[malha] = 0.42
+aspero[mao] = 0.4
 aspero[madeira] = 0.72
 aspero[pele] = 0.9
 aspero[branco] = 0.36
@@ -222,6 +230,28 @@ def imagem(v, tam=None):
     return im.resize(tam, Image.LANCZOS) if tam else im
 
 
+if rei:
+    # O rei usa as mesmas quatro partes do corpo, em uma grade de duas colunas.
+    C = L // 3
+    corpo, cabeca, bracos, pernas = [(A - C, 0), (A - C, C), (A - C, 2 * C), (0, 0)]
+
+    def grade(v):
+        parte = lambda p: v[p[0]:p[0] + C, p[1]:p[1] + C]
+        return np.vstack([np.hstack([parte(corpo), parte(cabeca)]), np.hstack([parte(bracos), parte(pernas)])])
+
+    r = Glb(rei[0])
+    mat = r.material("rei_corpo")
+    nomes = [r.json["images"][r.fonte(r.json["textures"][t["index"]])]["name"] for t in (
+        mat["pbrMetallicRoughness"]["baseColorTexture"], mat["normalTexture"], mat["pbrMetallicRoughness"]["metallicRoughnessTexture"])]
+    ao_rei = np.asarray(Image.fromarray(np.load(rei[1]).clip(0, 1)).resize((C * 2, C * 2), Image.BICUBIC))
+    ocl = np.clip(0.2 + ao_rei, 0, 1) * (1 - 0.45 * grade(fresta))
+    r.guardar(imagem(grade(nova) * (1 - 0.4 * (1 - degrau(0.05, 0.5, ao_rei)))[..., None], (2048, 2048)), nomes[0], 80)
+    r.guardar(imagem(grade(normal) * 0.5 + 0.5, (1536, 1536)), nomes[1], 84)
+    orm = r.guardar(imagem(np.dstack([ocl, grade(aspero), grade(metal)]), (1024, 1024)), nomes[2], 78)
+    mat["occlusionTexture"] = {"index": orm}
+    r.salvar(destino)
+    sys.exit()
+
 g.guardar(imagem(nova), g.json["images"][1]["name"], 80)
 g.guardar(imagem(normal * 0.5 + 0.5), g.json["images"][0]["name"], 84)
 orm = g.guardar(imagem(np.stack([oclusao, aspero, metal], 2), (L * 3 // 4, A * 3 // 4)), "cavaleiro_orm", 78)
@@ -229,7 +259,3 @@ mat = g.material("cavaleiro")
 mat["occlusionTexture"] = {"index": orm}
 mat["pbrMetallicRoughness"].update(metallicRoughnessTexture={"index": orm}, metallicFactor=1, roughnessFactor=1)
 g.salvar(destino)
-print("Latão, esmalte, malha, madeira:", latao.mean(), esmalte.mean(), malha.mean(), madeira.mean())
-if len(sys.argv) > 4:
-    imagem(nova).save(sys.argv[4] + "_cor.jpg")
-    imagem(normal * 0.5 + 0.5).save(sys.argv[4] + "_nor.jpg")

@@ -33,7 +33,9 @@ function tingir(material: MeshStandardMaterial, cor: Cor): void {
       float esmalte = smoothstep(0.35, 0.75, (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(claro, 0.01));
       // O latão escapa do escurecimento do aço.
       float latao = smoothstep(0.35, 0.6, (diffuseColor.r - diffuseColor.b) / max(claro, 0.01));
-      diffuseColor.rgb = mix(diffuseColor.rgb * mix(aco, vec3(1.0), latao), exercito * (0.4 + claro * 4.5), esmalte);`,
+      diffuseColor.rgb = mix(diffuseColor.rgb * mix(aco, vec3(1.0), latao), exercito * (0.4 + claro * 4.5), esmalte);
+      // Na emenda entre o esmalte e o latão, a mistura das duas cores não pode ficar verde.
+      diffuseColor.g = mix(min(diffuseColor.g, max(diffuseColor.r * 0.6, diffuseColor.b)), diffuseColor.g, esmalte);`,
     );
   };
 }
