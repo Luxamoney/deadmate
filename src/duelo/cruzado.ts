@@ -1,5 +1,6 @@
 import { Color, MathUtils, type MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three';
 import type { Cor } from '../regras/regras';
+import { PANO } from './acabamento';
 import { base, Boneco, entre, giro, type Lutador, v } from './boneco';
 import type { PoseMontada, V3 } from './pose';
 import { TECIDO } from './trajes';
@@ -19,6 +20,7 @@ const balanco = (graus: number) => new Quaternion().setFromAxisAngle(X, MathUtil
 function vestir(material: MeshStandardMaterial, cor: Cor): void {
   const exercito = { value: new Color(TECIDO[cor]) };
   const brilho = { value: cor === 'brancas' ? 2.1 : 1.15 };
+  material.userData[PANO] = 'manto';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { exercito, brilho });
     shader.fragmentShader = shader.fragmentShader

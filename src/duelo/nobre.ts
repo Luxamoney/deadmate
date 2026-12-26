@@ -1,4 +1,5 @@
 import { Color, MathUtils, type MeshStandardMaterial, type Object3D, Quaternion, Vector2, Vector3 } from 'three';
+import { PANO } from './acabamento';
 import { base, Boneco, entre, giro, type Lutador, v } from './boneco';
 import type { PoseGirante, V3 } from './pose';
 import { type Perna, Saia } from './saia';
@@ -43,6 +44,7 @@ function vestir(material: MeshStandardMaterial, { corpo, tons }: Feitio, piso: {
     material.emissive = new Color(tons.joia).multiplyScalar(0.25);
   }
   if (nome !== corpo) return;
+  material.userData[PANO] = 'tecido';
   // Os panos dos modelos são escuros: o tom é clareado para chegar à cor escolhida.
   const tinta = (cor = '#ffffff') => ({ value: new Color(cor).multiplyScalar(1.5) });
   const uniformes = { vestido: tinta(tons.vestido), manto: tinta(tons.manto), veu: tinta(tons.veu), metal: { value: metal } };

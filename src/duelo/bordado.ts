@@ -1,9 +1,47 @@
+import { PANO } from './acabamento';
 import { CanvasTexture, DoubleSide, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace } from 'three';
+
+interface Fio {
+  /** Cor da linha do bordado. */
+  fio?: string;
+  /** Fio de ouro brilha como metal; lã, não. */
+  metal?: boolean;
+  /** Pano de campanha: desbotado nas dobras e com a barra suja de barro. */
+  gasto?: boolean;
+}
 
 type Desenho = (c: CanvasRenderingContext2D, largura: number, altura: number) => void;
 
+/** Manchas e desbotado, sempre iguais, e o barro que sobe da barra. */
+function envelhecer(tela: HTMLCanvasElement): void {
+  const c = tela.getContext('2d')!;
+  const { width: l, height: a } = tela;
+  const acaso = (i: number) => {
+    const n = Math.sin(i * 12.9898) * 43758.5453;
+    return n - Math.floor(n);
+  };
+  for (let i = 0; i < 70; i++) {
+    const [x, y, r] = [acaso(i) * l, acaso(i + 0.3) * a, l * (0.05 + 0.2 * acaso(i + 0.6))];
+    const mancha = c.createRadialGradient(x, y, 0, x, y, r);
+    const tom = i % 3 ? '20, 12, 8' : '235, 225, 205';
+    mancha.addColorStop(0, `rgba(${tom}, ${i % 3 ? 0.16 : 0.07})`);
+    mancha.addColorStop(1, `rgba(${tom}, 0)`);
+    c.fillStyle = mancha;
+    c.fillRect(0, 0, l, a);
+  }
+  for (let x = 0; x < l; x += 3) {
+    const sobe = a * (0.05 + 0.13 * acaso(Math.floor(x / 11)) * acaso(x));
+    const barro = c.createLinearGradient(0, a, 0, a - sobe);
+    barro.addColorStop(0, 'rgba(38, 25, 15, 0.85)');
+    barro.addColorStop(1, 'rgba(38, 25, 15, 0)');
+    c.fillStyle = barro;
+    c.fillRect(x, a - sobe, 3, sobe);
+  }
+}
+
 /** Pano com fios de ouro: o mesmo desenho pinta a cor e diz onde o tecido brilha como metal. */
-export function bordado(fundo: string, largura: number, altura: number, desenhar: Desenho): MeshStandardMaterial {
+export function bordado(fundo: string, largura: number, altura: number, desenhar: Desenho, feitio: Fio = {}): MeshStandardMaterial {
+  const { fio: linha = '#d9a441', metal = true, gasto = false } = feitio;
   const pintar = (pano: string, fio: string) => {
     const tela = document.createElement('canvas');
     tela.width = largura;
@@ -20,11 +58,14 @@ export function bordado(fundo: string, largura: number, altura: number, desenhar
     t.anisotropy = 4;
     return t;
   };
-  const map = pintar(fundo, '#d9a441');
+  const map = pintar(fundo, linha);
+  if (gasto) envelhecer(map.image as HTMLCanvasElement);
   map.colorSpace = SRGBColorSpace;
   // No verde vai a aspereza; no azul, o quanto é metal.
-  const brilho = pintar('rgb(0, 225, 0)', 'rgb(0, 95, 215)');
-  return new MeshStandardMaterial({ map, metalnessMap: brilho, roughnessMap: brilho, metalness: 1, roughness: 1, side: DoubleSide });
+  const brilho = pintar('rgb(0, 225, 0)', metal ? 'rgb(0, 95, 215)' : 'rgb(0, 205, 0)');
+  const material = new MeshStandardMaterial({ map, metalnessMap: brilho, roughnessMap: brilho, metalness: 1, roughness: 1, side: DoubleSide });
+  material.userData[PANO] = '1.0 - smoothstep(0.1, 0.45, metalnessFactor)';
+  return material;
 }
 
 /** Cruz de braços abertos nas pontas. */
@@ -64,6 +105,21 @@ function faixa(c: CanvasRenderingContext2D, x: number, y: number, comprimento: n
   }
   c.restore();
 }
+
+/** Tabardo do peão: debrum duplo, pesponto e a cruz do exército. */
+export const desenhoDoTabardo: Desenho = (c, l, a) => {
+  c.lineWidth = l * 0.03;
+  c.strokeRect(l * 0.05, -a * 0.05, l * 0.9, a * 0.985);
+  c.lineWidth = l * 0.008;
+  c.strokeRect(l * 0.1, -a * 0.05, l * 0.8, a * 0.955);
+  c.setLineDash([l * 0.022, l * 0.018]);
+  c.strokeRect(l * 0.022, -a * 0.05, l * 0.956, a * 1.02);
+  c.setLineDash([]);
+  cruz(c, l / 2, a * 0.5, l * 0.25);
+  c.beginPath();
+  c.arc(l / 2, a * 0.5, l * 0.3, 0, Math.PI * 2);
+  c.stroke();
+};
 
 export const desenhoDaCapa: Desenho = (c, l, a) => {
   c.lineWidth = 2.5;

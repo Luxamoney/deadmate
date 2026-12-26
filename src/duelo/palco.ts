@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { subirImagem } from '../cena/enquadramento';
 import { afinarTexturas } from '../cena/modelos';
 import type { Cor } from '../regras/regras';
+import { Acabamento } from './acabamento';
 import { moldeSemArmas } from './armadura';
 import type { Aura } from './aura';
 import type { Lutador } from './boneco';
@@ -76,6 +77,7 @@ export class Palco {
   private readonly rastros: Record<Cor, Rastro> = { brancas: new Rastro('#8fc4ff'), pretas: new Rastro('#ff8a70') };
   /** Efeitos que são só da rainha ou só do rei. */
   private readonly auras = new Map<Lutador, Aura>();
+  private readonly acabamentos = new Map<Lutador, Acabamento>();
   private readonly rachadura = new Rachadura();
   private readonly estouro = new Estouro();
   private readonly passagens = [new Transformacao(), new Transformacao()] as const;
@@ -119,6 +121,11 @@ export class Palco {
         this.particulas.faiscar(lugar, new Vector3(0, 0.6, 0), oque === 'coroa' ? 12 : 22);
         this.fumaca.soltar(lugar, 2, 0.3, POEIRA, 0.4, 0.6);
       };
+    }
+    for (const cor of ['brancas', 'pretas'] as const) {
+      for (const l of [this.guerreiros, this.cruzados, this.pesados, this.religiosos, this.duelistas, this.soberanos]) {
+        this.acabamentos.set(l[cor], new Acabamento(l[cor].raiz, cor, l[cor].peito()));
+      }
     }
     // Luz e neblina ficam sempre na cena: ligá-las só no duelo obrigaria a refazer todos os materiais.
     this.cena.add(this.luz);
@@ -218,6 +225,7 @@ export class Palco {
     this.cena.add(...elenco);
     this.particulas.limpar();
     this.fumaca.limpar();
+    for (const l of [atacante, vitima]) this.acabamentos.get(l)?.limpar();
 
     try {
       let t = inicio;
@@ -410,6 +418,8 @@ export class Palco {
         this.particulas.faiscar(peito, eixo, 30);
         this.estouro.estourar(peito, 0.6, '#ffd9b0');
         this.fumaca.soltar(peito, 6, 0.5, NEVOA_DE_SANGUE, 0.32, 0.9);
+        this.acabamentos.get(vitima)?.abrir(1);
+        this.acabamentos.get(atacante)?.abrir(0.3);
         this.auras.get(atacante)?.vencer(peito, eixo);
         const caindo = this.auras.get(vitima);
         if (caindo) {
