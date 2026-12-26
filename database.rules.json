@@ -68,7 +68,14 @@
               }
             },
             "proposta": {
-              ".write": "auth != null && newData.exists() && root.child('salas/' + $sala + '/assentos/' + newData.child('por').val() + '/uid').val() == auth.uid",
+              ".write": "auth != null && newData.exists() && root.child('salas/' + $sala + '/assentos/' + newData.child('por').val() + '/uid').val() == auth.uid && (newData.child('i').val() == 0 || data.parent().child('lances/' + (newData.child('i').val() - 1)).exists()) && !data.parent().child('lances/' + newData.child('i').val()).exists() && (!data.parent().child('recusa').exists() || data.parent().child('recusa/por').val() == newData.child('por').val() || newData.child('i').val() >= data.parent().child('recusa/i').val() + 10)",
+              ".validate": "newData.hasChildren(['por', 'i'])",
+              "por": { ".validate": "newData.val() == 'a' || newData.val() == 'b'" },
+              "i": { ".validate": "newData.isNumber()" },
+              "$outro": { ".validate": false }
+            },
+            "recusa": {
+              ".write": "auth != null && newData.exists() && root.child('salas/' + $sala + '/assentos/' + newData.child('por').val() + '/uid').val() == auth.uid && data.parent().child('proposta').exists() && data.parent().child('proposta/por').val() != newData.child('por').val() && data.parent().child('proposta/i').val() == newData.child('i').val() && (newData.child('i').val() == 0 || data.parent().child('lances/' + (newData.child('i').val() - 1)).exists()) && !data.parent().child('lances/' + newData.child('i').val()).exists()",
               ".validate": "newData.hasChildren(['por', 'i'])",
               "por": { ".validate": "newData.val() == 'a' || newData.val() == 'b'" },
               "i": { ".validate": "newData.isNumber()" },
@@ -79,7 +86,7 @@
               ".validate": "newData.hasChildren(['motivo', 'por'])",
               "por": { ".validate": "newData.val() == 'a' || newData.val() == 'b'" },
               "motivo": {
-                ".validate": "(newData.val() == 'desistencia' && root.child('salas/' + $sala + '/assentos/' + newData.parent().child('por').val() + '/uid').val() == auth.uid) || (newData.val() == 'acordo' && root.child('salas/' + $sala + '/assentos/' + newData.parent().child('por').val() + '/uid').val() == auth.uid && data.parent().parent().child('proposta').exists() && data.parent().parent().child('proposta/por').val() != newData.parent().child('por').val()) || (newData.val() == 'tempo' && root.child('salas/' + $sala + '/relogio').val() > 0 && data.parent().parent().child('lances/1').exists()) || (newData.val() == 'abandono' && root.child('salas/' + $sala + '/publica').val() == true && root.child('salas/' + $sala + '/presenca/' + newData.parent().child('por').val()).isNumber() && root.child('salas/' + $sala + '/presenca/' + newData.parent().child('por').val()).val() < now - 60000) || (newData.val() == 'invalido' && root.child('salas/' + $sala + '/assentos/' + newData.parent().child('por').val() + '/uid').val() != auth.uid)"
+                ".validate": "(newData.val() == 'desistencia' && root.child('salas/' + $sala + '/assentos/' + newData.parent().child('por').val() + '/uid').val() == auth.uid) || (newData.val() == 'acordo' && root.child('salas/' + $sala + '/assentos/' + newData.parent().child('por').val() + '/uid').val() == auth.uid && data.parent().parent().child('proposta').exists() && data.parent().parent().child('proposta/por').val() != newData.parent().child('por').val() && (data.parent().parent().child('proposta/i').val() == 0 || data.parent().parent().child('lances/' + (data.parent().parent().child('proposta/i').val() - 1)).exists()) && !data.parent().parent().child('lances/' + data.parent().parent().child('proposta/i').val()).exists() && !(data.parent().parent().child('recusa').exists() && data.parent().parent().child('recusa/i').val() == data.parent().parent().child('proposta/i').val() && data.parent().parent().child('recusa/por').val() == newData.parent().child('por').val())) || (newData.val() == 'tempo' && root.child('salas/' + $sala + '/relogio').val() > 0 && data.parent().parent().child('lances/1').exists()) || (newData.val() == 'abandono' && root.child('salas/' + $sala + '/publica').val() == true && root.child('salas/' + $sala + '/presenca/' + newData.parent().child('por').val()).isNumber() && root.child('salas/' + $sala + '/presenca/' + newData.parent().child('por').val()).val() < now - 60000) || (newData.val() == 'invalido' && root.child('salas/' + $sala + '/assentos/' + newData.parent().child('por').val() + '/uid').val() != auth.uid)"
               },
               "$outro": { ".validate": false }
             },
