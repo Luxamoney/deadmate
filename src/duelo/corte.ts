@@ -319,11 +319,14 @@ export class Cortavel {
     const malhas: SkinnedMesh[] = [];
     raiz.traverse((o) => o instanceof SkinnedMesh && malhas.push(o));
     const tamanho = (m: SkinnedMesh) => m.geometry.attributes.position!.count;
-    const maior = Math.max(...malhas.map(tamanho));
+    // O toco do pescoço vai na maior malha que tem esses ossos: a do cavaleiro, nunca a do cavalo.
+    const pescoco = emendas.cabeca && [emendas.cabeca.osso, emendas.cabeca.seguinte];
+    const comPescoco = malhas.filter((m) => pescoco?.every((nome) => m.skeleton.bones.some((b) => b.name === nome)));
+    const maior = Math.max(...comPescoco.map(tamanho));
     for (const malha of malhas) {
       let fatiada = fatiadas.get(malha.geometry);
       if (!fatiada) {
-        fatiada = fatiar(malha, emendas, tamanho(malha) === maior);
+        fatiada = fatiar(malha, emendas, comPescoco.includes(malha) && tamanho(malha) === maior);
         fatiadas.set(malha.geometry, fatiada);
         // Os dois exércitos dividem a mesma malha.
         fatiadas.set(fatiada.inteira, fatiada);
