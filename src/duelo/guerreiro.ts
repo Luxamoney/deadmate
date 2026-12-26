@@ -1,6 +1,5 @@
-import { Color, DoubleSide, FrontSide, MathUtils, Mesh, type MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three';
+import { Color, DoubleSide, FrontSide, MathUtils, type MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three';
 import type { Cor } from '../regras/regras';
-import { fundir } from './acabamento';
 import { base, Boneco, entre, giro, type Lutador, v } from './boneco';
 import type { Pose, V3 } from './pose';
 import { TECIDO, Traje } from './trajes';
@@ -70,19 +69,6 @@ export class Guerreiro extends Boneco implements Lutador {
         }
       }
     }
-  }
-
-  /** Uma peça colocada na postura original passa a seguir o osso. */
-  protected prender(osso: string, peca: Object3D): void {
-    const junta = fundir(peca);
-    junta.traverse((o) => {
-      if (o instanceof Mesh) {
-        o.castShadow = true;
-        o.receiveShadow = true;
-      }
-    });
-    this.eixo.add(junta);
-    this.osso(osso).no.attach(junta);
   }
 
   /** Chamar depois de posicionar `raiz`. */
