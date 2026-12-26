@@ -17,6 +17,8 @@ export interface Fecho {
   decepadas: readonly Decepada[];
   acontecimentos: readonly Acontecimento[];
   closes?: readonly Close[];
+  /** Quem fica à direita na tela, quando não é o mesmo do duelo comum. */
+  direita?: 'atacante' | 'vitima';
   /** O golpe arrasta quem perde: a câmera acompanha. */
   recuo?: number;
 }
@@ -73,6 +75,7 @@ const peaoDegola: Fecho = {
 
 /** En passant: corta de passagem, sem parar, e só olha para trás quando já passou. */
 export const PEAO_DE_PASSAGEM: Fecho = {
+  direita: 'atacante',
   dura: 1.9,
   limite: 0.96,
   atacante: (d) => [
@@ -86,19 +89,20 @@ export const PEAO_DE_PASSAGEM: Fecho = {
     { em: 0.3, pose: { raiz: [0, 0, 0] } },
     { em: 0.62, ritmo: 'freio', pose: { tronco: [-4, 16, -4], cabeca: [-4, 0, 0], maoD: [-0.5, 1.1, 0.2], maoE: [0.44, 1.1, 0.26] } },
     { em: 1.0, pose: { tronco: [4, 0, 0], quadril: [0, -0.16, 0] } },
-    ...sofrer({ joelhos: 1.2, golpe: 1.2, tomba: 1.44, fim: 'brucos' }).filter((q) => q.em === 1.2 || q.em >= 1.44),
+    ...sofrer({ joelhos: 1.2, golpe: 1.2, tomba: 1.5, fim: 'brucos' }).filter((q) => q.em === 1.2 || q.em >= 1.5),
   ],
   decepadas: [{ em: 0.52, parte: 'cabeca', impulso: [-0.9, 2.5, -0.4], rodopio: [-6, 2, 4], fio: [0.3, 0.2, -0.9] }],
   closes: [{ em: 0.4, ate: 1.0, perto: 0.16, onde: 'cabeca' }],
   acontecimentos: [
     { em: 0.36, tipo: 'vento' },
     { em: 0.5, tipo: 'golpe', pausa: 0.24 },
-    { em: 1.44, tipo: 'queda', peso: 1.6 },
+    { em: 1.5, tipo: 'queda', peso: 1.6 },
   ],
 };
 
 /** Em L: passa reto e leva o braço, vira em ângulo reto e leva a cabeça. */
 const cavaloEmL: Fecho = {
+  direita: 'vitima',
   dura: 2.3,
   limite: 0.82,
   atacante: (d) => [
@@ -159,7 +163,7 @@ const bispoEsmaga: Fecho = {
     { em: 0.3, pose: { raiz: [0, 0, 0], tronco: [-4, 0, 0] } },
     ...sofrer({ joelhos: 0.66, golpe: 1.08, tomba: 1.44, fim: 'joelhos' }),
   ],
-  decepadas: [{ em: 1.09, parte: 'cabeca', impulso: [1.2, 2.5, -0.3], rodopio: [-3, 3, -8], fio: [0.7, 0.6, -0.4], esmaga: true }],
+  decepadas: [{ em: 1.09, parte: 'cabeca', impulso: [1.35, 1.5, -0.3], rodopio: [-2, 3, -7], fio: [0.7, 0.6, -0.4], esmaga: true }],
   closes: [{ em: 0.9, ate: 1.6, perto: 0.24, onde: 'cabeca' }],
   acontecimentos: [
     { em: 0.26, tipo: 'vento' },
@@ -239,7 +243,7 @@ const damaEmX: Fecho = {
     { em: 0.37, parte: 'bracoE', impulso: [0.85, 1.5, 0.1], rodopio: [-4, 3, -5], fio: [0.9, 0.3, 0.2] },
     { em: 1.265, parte: 'cabeca', impulso: [1.15, 2.1, 0.55], rodopio: [5, 1, -6], fio: [0.8, 0.35, 0.3] },
   ],
-  closes: [{ em: 0.96, ate: 1.74, perto: 0.28, onde: 'cabeca' }],
+  closes: [{ em: 0.96, ate: 1.74, perto: 0.22, onde: 'cabeca' }],
   acontecimentos: [
     { em: 0.24, tipo: 'vento' },
     { em: 1.02, tipo: 'queda', peso: 0.8 },

@@ -151,7 +151,7 @@ export class Particulas {
   readonly grupo = new Group();
   private readonly materialDaMancha = new MeshStandardMaterial({
     color: '#650303',
-    roughness: 0.4,
+    roughness: 0.75,
     envMapIntensity: 0.12,
     transparent: true,
     depthWrite: false,

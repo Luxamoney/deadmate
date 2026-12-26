@@ -1,9 +1,9 @@
-import type { Tipo } from '../regras/regras';
+import type { Lance, Tipo } from '../regras/regras';
 import type { Parte } from './corte';
 import type { Pose, PoseDupla, PoseMontada, PosePesada, PoseReal, Quadro, V3 } from './pose';
 import type { Solta } from './solta';
 import { montarFinalizacao } from './finalizacoes/montar';
-import { MATES } from './roteiros/mates';
+import { MATES, MATES_COMPLETOS } from './roteiros/mates';
 import { reiContraBispo } from './roteiros/reiContraBispo';
 import { reiContraCavalo } from './roteiros/reiContraCavalo';
 import { reiContraDama } from './roteiros/reiContraDama';
@@ -152,7 +152,13 @@ export function finalizacaoPara(atacante: Tipo, vitima: Tipo, dePassagem = false
   return pronta;
 }
 
+/** A cena de uma captura. No en passant, a vítima não está na casa de destino. */
+export function roteiroDaCaptura({ peca, para, capturada }: Pick<Lance, 'peca' | 'para' | 'capturada'>, finaliza: boolean): Roteiro | null {
+  if (!capturada) return null;
+  return finaliza ? finalizacaoPara(peca, capturada.peca, capturada.casa !== para) : roteiroPara(peca, capturada.peca);
+}
+
 /** A cena final: quem dá o xeque-mate derruba o rei. */
-export function roteiroDoMate(algoz: Exclude<Tipo, 'rei'>): Roteiro {
-  return MATES[algoz];
+export function roteiroDoMate(algoz: Exclude<Tipo, 'rei'>, completo = false): Roteiro {
+  return (completo ? MATES_COMPLETOS : MATES)[algoz];
 }

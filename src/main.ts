@@ -147,7 +147,7 @@ async function iniciar(): Promise<void> {
     } else {
       saguao?.aoLance(e.lance);
       cena
-        .animarLance(e.lance, preferencias, (sim) => interfaceDoJogo.duelar(sim), () => interfaceDoJogo.capturar())
+        .animarLance(e.lance, preferencias, (sim) => interfaceDoJogo.duelar(sim), () => interfaceDoJogo.capturar(), e.finaliza)
         .then(() => {
           const mate = partida.mate();
           return mate && cena.derrubarRei(mate.algoz, mate.rei, preferencias, (sim) => interfaceDoJogo.duelar(sim));

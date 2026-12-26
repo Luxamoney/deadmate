@@ -67,6 +67,8 @@ export interface Combate {
   vitima: Mesh;
   destino: Vector3;
   outras: Mesh[];
+  /** O peão que captura e promove já se ergue como a nova peça. */
+  surge?: Mesh;
   /** Chamado antes de cada quadro, para ajustar a nitidez ao que o aparelho aguenta. */
   medir(posando: boolean): void;
   /** Chamada uma vez, quando o derrotado cai ou quando o duelo é pulado. */
@@ -250,6 +252,8 @@ export class Palco {
     const direitaDoAtacante = lado.dot(new Vector3(-eixo.z, 0, eixo.x)) > 0;
     const espelho = direitaDoAtacante === (roteiro.direita === 'atacante') ? 1 : -1;
     const escondidas = c.outras.filter((p) => p.visible && this.atrapalha(p.position, centro, lado, roteiro.abertura));
+    const chegada = c.surge ?? c.atacante;
+    const escalaDaChegada = chegada.scale.x;
     const escalas = [c.atacante.scale.x, c.vitima.scale.x] as const;
     this.cena.add(...elenco);
     this.particulas.limpar();
@@ -273,6 +277,8 @@ export class Palco {
       const total = roteiro.duracao;
       const golpe = roteiro.acontecimentos.find((a) => a.tipo === 'golpe');
       const golpeFinal = golpe?.em ?? total;
+      // Quem é arrastado leva a câmera junto antes de cair.
+      const acompanha = roteiro.acontecimentos.find((a) => a.tipo === 'arrasto')?.em ?? golpeFinal;
       const afunda = golpe?.tipo === 'golpe' && golpe.afunda;
       const montados = [roteiro.atacante, roteiro.vitima].map((p) => p.quem === 'cruzado');
 
@@ -311,11 +317,11 @@ export class Palco {
         vitima.raiz.position.y = -0.5 * suave(trecho(saida, 0.1, 0.8));
         this.particulas.secar(1 - trecho(saida, 0.3, 1));
         if (saida > 0.35) {
-          c.atacante.visible = true;
+          chegada.visible = true;
           if (!pousou) this.som.tocar('pousar', (AFASTAR * 0.3) / andamento);
           pousou = true;
-          c.atacante.position.copy(c.destino);
-          c.atacante.scale.setScalar(escalas[0] * Math.max(0.001, suave(trecho(saida, 0.35, 0.8))));
+          chegada.position.copy(c.destino);
+          chegada.scale.setScalar(escalaDaChegada * Math.max(0.001, suave(trecho(saida, 0.35, 0.8))));
         }
 
         // As poses são calculadas do lado certo e só depois espelhadas.
@@ -339,7 +345,7 @@ export class Palco {
 
         while (fila[0] && fila[0].em <= t) {
           const a = fila.shift()!;
-          const ferida = this.acontecer(a, atacante, vitima, eixo, t);
+          const ferida = this.acontecer(a, atacante, vitima, eixo, t, !!roteiro.decepadas?.length);
           if (ferida && a.tipo === 'golpe' && !roteiro.decepadas) {
             const lado = ferida.clone().sub(vitima.peito()).dot(new Vector3(eixo.z, 0, -eixo.x));
             giroDoGolpe = espelho * MathUtils.clamp(lado * 4, -0.2, 0.2);
@@ -389,7 +395,7 @@ export class Palco {
         const proximidade = suave(trecho(real, 0, APROXIMAR)) * (1 - suave(saida));
         // Depois do golpe final, a câmera acompanha quem cai.
         const queda = suave(trecho(t, golpeFinal, golpeFinal + 0.45));
-        const foco = centro.clone().addScaledVector(eixo, (roteiro.recuo ?? 0.26) * queda);
+        const foco = centro.clone().addScaledVector(eixo, (roteiro.recuo ?? 0.26) * suave(trecho(t, acompanha, acompanha + 0.45)));
         let perto = 0;
         for (const f of roteiro.closes ?? []) {
           const quanto = suave(trecho(t, f.em, f.em + 0.14)) * (1 - suave(trecho(t, f.ate - 0.3, f.ate)));
@@ -429,6 +435,7 @@ export class Palco {
         peca.scale.setScalar(escalas[i]!);
       }
       c.atacante.position.copy(c.destino);
+      c.surge?.scale.setScalar(escalaDaChegada);
       c.deitar?.();
     }
   }
@@ -460,7 +467,7 @@ export class Palco {
     return [guerreiro, (t) => guerreiro.posar(trilha(t))];
   }
 
-  private acontecer(a: Acontecimento, atacante: Lutador, vitima: Lutador, eixo: Vector3, t: number): Vector3 | null {
+  private acontecer(a: Acontecimento, atacante: Lutador, vitima: Lutador, eixo: Vector3, t: number, decepa: boolean): Vector3 | null {
     const outro = 'quem' in a && a.quem === 'vitima' ? atacante : vitima;
     const autor = outro === vitima ? atacante : vitima;
     const sentido = eixo.clone().multiplyScalar(autor === atacante ? 1 : -1);
@@ -477,9 +484,8 @@ export class Palco {
       }
       case 'golpe': {
         // Quem perdeu algo sangra pelo corte; aqui é só o contato do aço.
-        const cortado = this.ferimentos.tem('cabeca') || this.ferimentos.tem('bracoD');
-        const lugar = !cortado || a.ferida ? this.ferimentos.ferir(eixo, t, a.ferida) : this.ferimentos.encostar(eixo);
-        this.auras.get(atacante)?.vencer(lugar, eixo, cortado || !!a.ferida);
+        const lugar = !decepa || a.ferida ? this.ferimentos.ferir(eixo, t, a.ferida) : this.ferimentos.encostar(eixo);
+        this.auras.get(atacante)?.vencer(lugar, eixo, decepa || !!a.ferida);
         this.auras.get(vitima)?.morrer(lugar, eixo);
         return lugar;
       }

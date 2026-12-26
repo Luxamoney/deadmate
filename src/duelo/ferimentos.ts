@@ -171,7 +171,7 @@ export class Ferimentos {
     const forca = { lamina: 1, machado: 1.3, macica: 0.8 }[this.arma];
     this.estouro.estourar(lugar, this.arma === 'macica' ? 0.5 : 0.34, '#ffd9b0');
     this.particulas.faiscar(lugar, saida, this.arma === 'macica' ? 60 : 30);
-    if (!this.seco) this.vitima.acabamento.abrir(this.arma === 'macica' ? 0.45 : 0.75, marca.emPe);
+    if (!this.seco) this.vitima.acabamento.abrir(this.arma === 'macica' ? 0.34 : 0.5, marca.emPe);
     this.sujar();
 
     if (this.arma === 'macica') {

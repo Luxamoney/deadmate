@@ -35,7 +35,9 @@ function contraMontado(base: Roteiro, atacante: Tipo): Roteiro {
     atacante === 'peao' || atacante === 'torre'
       ? [{ em: golpe + 0.02, parte: 'bracoD', impulso: [-1.0, 1.9, 0.5], rodopio: [4, 1, 5], fio: [-0.7, 0.3, 0.3], esmaga }]
       : [{ em: golpe + 0.02, parte: 'cabeca', impulso: [-1.0, 1.7, 0.7], rodopio: [5, 1, 5], fio: [-0.8, 0.4, 0.2], esmaga }];
-  return { ...base, decepadas };
+  // Sem um braço, o golpe também precisa entrar no corpo.
+  const acontecimentos = base.acontecimentos.map((a) => (a.tipo === 'golpe' && decepadas[0]!.parte !== 'cabeca' ? { ...a, ferida: 'peito' as const } : a));
+  return { ...base, acontecimentos, decepadas };
 }
 
 /** `dePassagem`: en passant. */
@@ -58,7 +60,7 @@ export function montarFinalizacao(base: Roteiro, atacante: Tipo, vitima: Tipo, d
     inicioRapido: Math.max(0, corte - 0.2),
     distancia: base.distancia,
     abertura: Math.max(base.abertura, 1.4),
-    direita: base.direita,
+    direita: fecho.direita ?? base.direita,
     recuo: fecho.recuo ?? base.recuo,
     atacante: emendar(base.atacante, corte, fecho.atacante(base.distancia)),
     vitima: papel,
