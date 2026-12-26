@@ -283,7 +283,7 @@ export class Religioso extends Guerreiro {
       ouro: metal('#cf9c48', 0.28),
       cor: metal(TECIDO[cor], 0.45, 0.4),
       joia,
-      broquel: bordado(TECIDO[cor], 768, 768, desenhoDoBroquel),
+      broquel: bordado(TECIDO[cor], 512, 512, desenhoDoBroquel),
       mitra: bordado(TECIDO[cor], 1024, 256, desenhoDaMitra),
     };
 

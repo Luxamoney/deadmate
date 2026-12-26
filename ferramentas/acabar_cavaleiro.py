@@ -254,7 +254,7 @@ if rei:
 
 g.guardar(imagem(nova), g.json["images"][1]["name"], 80)
 g.guardar(imagem(normal * 0.5 + 0.5), g.json["images"][0]["name"], 84)
-orm = g.guardar(imagem(np.stack([oclusao, aspero, metal], 2), (L * 3 // 4, A * 3 // 4)), "cavaleiro_orm", 78)
+orm = g.guardar(imagem(np.stack([oclusao, aspero, metal], 2), (L // 2, A // 2)), "cavaleiro_orm", 78)
 mat = g.material("cavaleiro")
 mat["occlusionTexture"] = {"index": orm}
 mat["pbrMetallicRoughness"].update(metallicRoughnessTexture={"index": orm}, metallicFactor=1, roughnessFactor=1)

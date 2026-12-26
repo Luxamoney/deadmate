@@ -32,8 +32,8 @@ function tira(material: MeshStandardMaterial, sentido: number): Group {
   return preso;
 }
 
-const FIOS = 210;
-const NOS = 9;
+const FIOS = 130;
+const NOS = 7;
 
 /** Crina em leque: cada mecha nasce no alto do elmo, sobe, e cai para a nuca. */
 function penacho(cor: Cor): Mesh {
@@ -52,7 +52,7 @@ function penacho(cor: Cor): Mesh {
     const lado = acaso(i, 1) * 2 - 1;
     const comprimento = (0.2 + 0.12 * Math.sin(atras * Math.PI * 0.9) + 0.13 * atras) * (0.82 + 0.3 * acaso(i, 2));
     const abre = lado * (0.028 + 0.03 * acaso(i, 3));
-    const largo = 0.0075 + 0.006 * acaso(i, 4);
+    const largo = 0.0095 + 0.007 * acaso(i, 4);
     const lugar = new Vector3(lado * 0.013, -0.022, 0.085 - atras * 0.17);
     // Ângulo a partir da vertical, crescendo para trás ao longo da mecha.
     const inclina = -0.12 + atras * 0.75 + (acaso(i, 5) - 0.5) * 0.22;

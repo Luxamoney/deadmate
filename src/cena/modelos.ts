@@ -122,7 +122,9 @@ export function afinarTexturas(cena: Object3D): void {
   cena.traverse((o) => {
     if (!(o instanceof Mesh)) return;
     const m = o.material as MeshStandardMaterial;
-    for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.aoMap]) if (t) t.anisotropy = 8;
+    // Cor e relevo pedem nitidez; no brilho e nas sombras a diferença não se vê, e cada leitura pesa no quadro.
+    for (const t of [m.roughnessMap, m.metalnessMap, m.aoMap]) if (t) t.anisotropy = 1;
+    for (const t of [m.map, m.normalMap]) if (t) t.anisotropy = 8;
   });
 }
 

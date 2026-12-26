@@ -1,4 +1,4 @@
-import { Fog, Group, MathUtils, type Mesh, type Object3D, type PerspectiveCamera, PointLight, type Scene, Vector3 } from 'three';
+import { Fog, Group, MathUtils, type Mesh, type MeshStandardMaterial, type Object3D, type PerspectiveCamera, PointLight, type Scene, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { subirImagem } from '../cena/enquadramento';
 import { afinarTexturas } from '../cena/modelos';
@@ -68,6 +68,21 @@ export interface Combate {
   aoDerrotar: () => void;
   /** No xeque-mate, o atacante volta para a casa dele e a peça do rei fica deitada na dela. */
   deitar?: () => void;
+}
+
+/** O rei e a rainha usam o mesmo aço nas espadas: as texturas dele vão uma vez só para a placa de vídeo. */
+function dividirTexturas(de: Object3D, para: Object3D): void {
+  const aco = (o: Object3D) => {
+    let achado: MeshStandardMaterial | undefined;
+    o.traverse((m) => {
+      const material = (m as Mesh).material as MeshStandardMaterial | undefined;
+      if (material?.name === 'aco') achado = material;
+    });
+    return achado;
+  };
+  const [origem, destino] = [aco(de), aco(para)];
+  if (!origem || !destino) return;
+  for (const mapa of ['map', 'normalMap', 'emissiveMap', 'roughnessMap', 'metalnessMap'] as const) destino[mapa] = origem[mapa];
 }
 
 /** Encena um duelo sobre o tabuleiro e devolve tudo ao lugar no final. */
@@ -143,6 +158,7 @@ export class Palco {
     const [cavaleiro, cruzado, rainha, rei] = await Promise.all(
       ['cavaleiro', 'cruzado', 'rainha', 'rei'].map((nome) => new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}modelos/${nome}/${nome}.glb`)),
     );
+    dividirTexturas(rainha!.scene, rei!.scene);
     for (const g of [cavaleiro, cruzado, rainha, rei]) afinarTexturas(g!.scene);
     return new Palco(cavaleiro!.scene, cruzado!.scene, rainha!.scene, rei!.scene, cena, camera, desenhar, clarao, som);
   }

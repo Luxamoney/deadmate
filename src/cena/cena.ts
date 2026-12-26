@@ -21,6 +21,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
+import { caprichar } from '../duelo/acabamento';
 import { type Combate, Palco } from '../duelo/palco';
 import type { Preferencias } from '../duelo/preferencias';
 import { roteiroDoMate, roteiroPara } from '../duelo/roteiro';
@@ -241,6 +242,7 @@ export class Cena {
 
   private readonly medir = () => {
     if (this.nitidez.quadro(performance.now())) this.renderer.setPixelRatio(this.nitidez.duelo);
+    caprichar(this.nitidez.capricho);
   };
 
   private async duelar(

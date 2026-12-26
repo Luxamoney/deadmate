@@ -1,4 +1,4 @@
-import { Color, MathUtils, Mesh, type MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three';
+import { Color, DoubleSide, FrontSide, MathUtils, Mesh, type MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three';
 import type { Cor } from '../regras/regras';
 import { fundir } from './acabamento';
 import { base, Boneco, entre, giro, type Lutador, v } from './boneco';
@@ -23,6 +23,9 @@ const ACO: Record<Cor, string> = { brancas: '#c9c6c1', pretas: '#7d7889' };
 
 /** O esmalte vem em verde na textura e passa para a cor do exército. */
 function tingir(material: MeshStandardMaterial, cor: Cor): void {
+  // A armadura é fechada: desenhar o avesso só custava tempo. A sombra segue como era.
+  material.side = FrontSide;
+  material.shadowSide = DoubleSide;
   const uniformes = { exercito: { value: new Color(TECIDO[cor]) }, aco: { value: new Color(ACO[cor]) } };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniformes);

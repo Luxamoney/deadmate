@@ -12,7 +12,7 @@ import bpy
 origem, destino = sys.argv[1:3]
 TIPOS = ["pawn", "rook", "knight", "bishop", "queen", "king"]
 # Triângulos que sobram depois de dobrar a malha: os giros ficam redondos e as partes planas, leves.
-SOBRA = 0.42
+SOBRA = 0.29
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=origem)

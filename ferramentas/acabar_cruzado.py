@@ -88,7 +88,7 @@ def imagem(v, tam=None):
 
 n = [i["name"] for i in g.json["images"]]
 g.guardar(imagem(nova), n[1], 78)
-g.guardar(imagem(normal * 0.5 + 0.5, 1536), n[0], 78)
+g.guardar(imagem(normal * 0.5 + 0.5, 1024), n[0], 78)
 orm = g.guardar(imagem(np.dstack([oclusao, aspero, metal]), 1024), n[2], 78)
 mat = g.material("cruzado")
 mat["occlusionTexture"] = {"index": orm}

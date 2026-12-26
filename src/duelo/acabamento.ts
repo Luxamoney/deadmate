@@ -62,9 +62,15 @@ function texturaFina(): DataTexture {
   fina.magFilter = LinearFilter;
   fina.minFilter = LinearMipmapLinearFilter;
   fina.generateMipmaps = true;
-  fina.anisotropy = 4;
   fina.needsUpdate = true;
   return fina;
+}
+
+/** Um só interruptor para todos os guerreiros: 0 desliga o detalhe miúdo nos aparelhos lentos. */
+const capricho = { value: 1 };
+
+export function caprichar(sim: boolean): void {
+  capricho.value = sim ? 1 : 0;
 }
 
 const VERTICE = `varying vec3 vNoCorpo;
@@ -76,6 +82,7 @@ varying vec3 vNormalNoCorpo;
 uniform sampler2D fina;
 uniform vec3 contorno;
 uniform vec4 ferida;
+uniform float capricho;
 float grao(vec3 p) {
   vec3 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
@@ -87,7 +94,7 @@ float grao(vec3 p) {
 
 /** O detalhe é projetado pelo lado para onde a superfície mais aponta: serve a qualquer malha, com o mesmo tamanho em todas. */
 const DETALHE = `#include <normal_fragment_maps>
-{
+if (capricho > 0.5) {
   vec3 na = abs(vNormalNoCorpo);
   vec2 onde = na.x > na.y && na.x > na.z ? vNoCorpo.zy : na.y > na.z ? vNoCorpo.xz : vNoCorpo.xy;
   vec4 miudo = texture2D(fina, onde * mix(5.0, 11.0, ehPano)) * 2.0 - 1.0;
@@ -132,7 +139,7 @@ export const PANO = 'pano';
 /** Marca o aço liso das peças montadas no código, que ganha manchas e uso. */
 export const VELHO = 'velho';
 
-const USO = `{
+const USO = `if (capricho > 0.5) {
   float mancha = grao(vNoCorpo * 21.0) * 0.6 + grao(vNoCorpo * 67.0) * 0.4;
   diffuseColor.rgb *= mix(0.62, 1.12, smoothstep(0.25, 0.7, mancha));
   roughnessFactor = clamp(roughnessFactor + (0.5 - mancha) * 0.34, 0.08, 1.0);
@@ -150,6 +157,7 @@ function acabar(material: MeshStandardMaterial, paraCorpo: Matrix4, cor: Cor, fe
     fina: { value: texturaFina() },
     contorno: { value: new Color(CONTORNO[cor]).multiplyScalar(0.3) },
     ferida,
+    capricho,
   };
   material.onBeforeCompile = (shader, renderer) => {
     antes.call(material, shader, renderer);
@@ -183,8 +191,7 @@ export class Acabamento {
   private readonly ferida: Ferida = { value: { x: 0, y: 1.4, z: 0.12, w: 0 } };
 
   /** Chamar com o guerreiro ainda na postura original. */
-  constructor(raiz: Object3D, cor: Cor, peito: Vector3) {
-    Object.assign(this.ferida.value, { x: peito.x, y: peito.y, z: peito.z });
+  constructor(raiz: Object3D, cor: Cor, private readonly peito: Vector3) {
     raiz.updateMatrixWorld(true);
     raiz.traverse((o) => {
       if (!(o instanceof Mesh) || !(o.material instanceof MeshStandardMaterial)) return;
@@ -196,7 +203,9 @@ export class Acabamento {
     });
   }
 
-  abrir(tamanho: number): void {
+  /** `onde` é o ponto do golpe em metros, com o corpo ereto na postura original; sem ele, fica no peito. */
+  abrir(tamanho: number, onde = this.peito): void {
+    Object.assign(this.ferida.value, { x: onde.x, y: onde.y, z: onde.z });
     this.ferida.value.w = Math.max(this.ferida.value.w, tamanho);
   }
 

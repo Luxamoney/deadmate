@@ -62,4 +62,15 @@ describe('Nitidez dos duelos', () => {
     duelar(n, (r) => r * r * 15);
     expect(n.tabuleiro).toBe(2);
   });
+
+  it('abre mão do detalhe miúdo só no aparelho lento, mesmo onde não dá para baixar a nitidez', () => {
+    const bom = new Nitidez(3);
+    duelar(bom, () => 33.3);
+    expect(bom.capricho).toBe(true);
+    const monitor = new Nitidez(1);
+    duelar(monitor, () => 60);
+    expect(monitor.capricho).toBe(false);
+    duelar(monitor, () => 16.7);
+    expect(monitor.capricho).toBe(false);
+  });
 });
