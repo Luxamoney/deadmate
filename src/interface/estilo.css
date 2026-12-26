@@ -530,7 +530,8 @@ footer {
 /* Faixa que anuncia a peça derrotada. */
 .faixa {
   position: fixed;
-  top: max(15%, 124px);
+  /* Entre os lutadores e o botão de pular: o piso é a parte vazia da cena. */
+  bottom: calc(max(28px, env(safe-area-inset-bottom)) + 62px);
   left: 50%;
   width: min(94vw, 460px);
   translate: -50% 0;
@@ -556,13 +557,17 @@ footer {
 }
 
 @media (orientation: landscape) {
+  /* Na coluna do placar, ao lado dos lutadores. */
   .faixa {
-    top: 1.5%;
-    width: min(40vw, 420px, 62vh);
+    top: 50%;
+    bottom: auto;
+    left: max(12px, env(safe-area-inset-left));
+    width: min(26vw, 300px);
+    translate: 0 -50%;
   }
 
   .faixa p {
-    font-size: clamp(18px, min(3.4vw, 5.4vh), 34px);
+    font-size: clamp(16px, 2.5vw, 28px);
   }
 }
 

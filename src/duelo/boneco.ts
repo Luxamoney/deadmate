@@ -1,5 +1,6 @@
 import { Euler, Group, MathUtils, Matrix4, Mesh, type MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { contorno } from './contorno';
 import { dobrar } from './membro';
 import type { V3 } from './pose';
 
@@ -38,6 +39,8 @@ export interface Lutador {
   readonly porte: number;
   /** Ponto da arma no mundo: 0 é a mão, 1 é a ponta. */
   pontoDaArma(fracao: number): Vector3;
+  /** Pontos, no mundo, que envolvem o corpo, a roupa e as armas. */
+  corpo(): Vector3[];
   /** Onde o golpe final acerta. */
   peito(): Vector3;
   /** Onde este lutador apara os golpes. */
@@ -79,6 +82,11 @@ export class Boneco {
     if (!temMalha) throw new Error('Boneco sem malha');
   }
 
+  /** Pontos, no mundo, que envolvem o corpo, a roupa e as armas. */
+  corpo(): Vector3[] {
+    return contorno(this.raiz);
+  }
+
   lugarDoOsso(nome: string): Vector3 {
     return this.osso(nome).no.getWorldPosition(new Vector3());
   }
@@ -94,6 +102,33 @@ export class Boneco {
     const o = this.osso(nome);
     const local = pontoOriginal.clone().sub(o.lugar).applyQuaternion(o.giro.clone().invert()).divideScalar(o.escala);
     return o.no.localToWorld(local);
+  }
+
+  /**
+   * Gira a junta só o bastante para a parte presa a ela encostar no piso em vez de atravessá-lo.
+   * Os pontos são medidos no espaço do osso.
+   */
+  protected pousar(nome: string, pontos: readonly Vector3[]): void {
+    const { no } = this.osso(nome);
+    const piso = this.raiz.getWorldPosition(new Vector3()).y;
+    // Ao subir um lado, outro ponto pode virar o mais baixo.
+    for (let vez = 0; vez < 3; vez++) {
+      const junta = no.getWorldPosition(new Vector3());
+      const altura = junta.y - piso;
+      let braco: Vector3 | undefined;
+      for (const p of pontos) {
+        const q = no.localToWorld(p.clone()).sub(junta);
+        if (q.y < (braco?.y ?? -altura - 0.002)) braco = q;
+      }
+      if (!braco || altura <= 0) return;
+      const deitado = Math.hypot(braco.x, braco.z);
+      if (deitado < 1e-4) return;
+      const angulo = Math.asin(altura / braco.length()) - Math.atan2(-braco.y, deitado);
+      const subir = new Quaternion().setFromAxisAngle(new Vector3(braco.z, 0, -braco.x).divideScalar(deitado), angulo);
+      const mundo = no.getWorldQuaternion(new Quaternion()).premultiply(subir);
+      no.quaternion.copy(no.parent!.getWorldQuaternion(new Quaternion()).invert().multiply(mundo));
+      no.updateWorldMatrix(false, true);
+    }
   }
 
   /** Aplica uma rotação, no espaço do boneco, sobre a postura original do osso. */

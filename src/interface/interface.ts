@@ -5,6 +5,7 @@ import { escreverTempo } from '../online/relogio';
 import type { DueloVisto, Espera } from '../online/saguao';
 import type { Estado } from '../partida/partida';
 import { type Cor, outraCor, type Promocao, type Resultado, type Tipo } from '../regras/regras';
+import type { AreaLivre } from '../cena/enquadramento';
 import { VERSAO } from '../versao';
 
 const SIMBOLOS: Record<Tipo, string> = { rei: '♚', dama: '♛', torre: '♜', bispo: '♝', cavalo: '♞', peao: '♟' };
@@ -122,6 +123,17 @@ export class Interface {
   duelar(sim: boolean): void {
     this.pular.hidden = !sim;
     this.base.raiz.parentElement!.inert = sim;
+  }
+
+  /** A parte da tela que o placar, a faixa e o botão de pular deixam livre para os lutadores. */
+  areaLivre(): AreaLivre {
+    const { innerWidth: l, innerHeight: a } = window;
+    const placar = this.topo.raiz.getBoundingClientRect();
+    const deitada = l > a;
+    // A faixa cresce ao aparecer; `offsetTop` ignora esse efeito.
+    const [cima, baixo] = deitada ? [a * 0.08, this.pular.firstElementChild!.getBoundingClientRect().top - 6] : [placar.bottom + 8, this.faixa.raiz.offsetTop];
+    const esquerda = deitada ? placar.right + 8 : 8;
+    return { esquerda: (esquerda / l) * 2 - 1, direita: 1 - 16 / l, cima: 1 - (cima / a) * 2, baixo: 1 - (baixo / a) * 2 };
   }
 
   /** Anuncia a derrota de uma peça. Não segura o jogo: os toques passam por baixo. */

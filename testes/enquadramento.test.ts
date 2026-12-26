@@ -1,8 +1,38 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { casaParaPosicao, posicaoParaCasa, TODAS_AS_CASAS } from '../src/cena/coordenadas';
-import { enquadrar, FOV, MEIA_LARGURA, subirImagem } from '../src/cena/enquadramento';
+import { encaixar, enquadrar, FOV, MEIA_LARGURA, subirImagem } from '../src/cena/enquadramento';
 import { resolverToque } from '../src/cena/toque';
+
+describe('encaixar', () => {
+  const livre = { esquerda: -0.9, direita: 0.9, baixo: -0.3, cima: 0.7 };
+  const camera = (aspecto: number) => {
+    const c = new PerspectiveCamera(36, aspecto, 0.1, 50);
+    c.position.set(1, 0.8, 4);
+    c.lookAt(0, 0.5, 0);
+    c.updateMatrixWorld();
+    return c;
+  };
+
+  it('traz todos os pontos para a área livre, na tela em pé e deitada', () => {
+    const pontos = [new Vector3(-0.6, 0, 0.3), new Vector3(0.7, 1.5, 0), new Vector3(0.2, 0.1, 0.5)];
+    for (const aspecto of [0.46, 2.1]) {
+      const c = camera(aspecto);
+      c.position.add(encaixar(c, pontos, livre).applyQuaternion(c.quaternion));
+      c.updateMatrixWorld();
+      for (const p of pontos.map((q) => q.clone().project(c))) {
+        expect(p.x).toBeGreaterThan(-0.901);
+        expect(p.x).toBeLessThan(0.901);
+        expect(p.y).toBeGreaterThan(-0.301);
+        expect(p.y).toBeLessThan(0.701);
+      }
+    }
+  });
+
+  it('não mexe em quem já está bem enquadrado', () => {
+    expect(encaixar(camera(1), [new Vector3(0, 0.6, 0)], livre).length()).toBeCloseTo(0);
+  });
+});
 
 describe('Coordenadas', () => {
   it('vai e volta nas 64 casas', () => {

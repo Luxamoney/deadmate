@@ -30,7 +30,7 @@ import type { Estado } from '../partida/partida';
 import type { Casa, Cor, Lance, PecaNaCasa } from '../regras/regras';
 import { desfazer, salaoMedieval } from './ambiente';
 import { casaParaPosicao, posicaoParaCasa } from './coordenadas';
-import { enquadrar, FOV, subirImagem } from './enquadramento';
+import { type AreaLivre, enquadrar, FOV, subirImagem } from './enquadramento';
 import type { Modelos } from './modelos';
 import { Nitidez } from './nitidez';
 import type { Toque } from './toque';
@@ -68,6 +68,8 @@ export class Cena {
     private readonly tela: HTMLCanvasElement,
     private readonly modelos: Modelos,
     private readonly som: Som,
+    /** O que sobra da tela entre os painéis durante um duelo. */
+    private readonly areaLivre: () => AreaLivre,
   ) {
     this.renderer = new WebGLRenderer({ canvas: tela, antialias: true, alpha: true });
     this.renderer.setPixelRatio(this.nitidez.tabuleiro);
@@ -240,8 +242,8 @@ export class Cena {
     if (vez === this.movimentoDaCamera) this.posicionarCamera();
   }
 
-  private readonly medir = () => {
-    if (this.nitidez.quadro(performance.now())) this.renderer.setPixelRatio(this.nitidez.duelo);
+  private readonly medir = (posando: boolean) => {
+    if (this.nitidez.quadro(performance.now(), posando)) this.renderer.setPixelRatio(this.nitidez.duelo);
     caprichar(this.nitidez.capricho);
   };
 
@@ -258,7 +260,7 @@ export class Cena {
     this.renderer.setPixelRatio(this.nitidez.duelo);
     aoDuelar(true);
     try {
-      await palco.encenar(combate, preferencias, () => ({ ...this.enquadrar(this.lado), fov: FOV }));
+      await palco.encenar(combate, preferencias, () => ({ ...this.enquadrar(this.lado), fov: FOV, livre: this.areaLivre() }));
     } finally {
       this.duelando = false;
       this.marcas.visible = true;

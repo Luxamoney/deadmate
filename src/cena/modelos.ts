@@ -17,7 +17,7 @@ const NOMES: Record<Tipo, string> = {
 };
 
 /** Parte do reflexo que sobra no tabuleiro. */
-const BRILHO_DO_PISO = '0.08';
+const BRILHO_DO_PISO = '0.04';
 
 /** Xadrez de borda nítida a qualquer distância e veios finos, que só aparecem de perto, nos duelos. */
 const VEIOS = `varying vec2 lugar;
