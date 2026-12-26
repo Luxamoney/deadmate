@@ -15,7 +15,7 @@ const FITAS_DA_CAPA = 5;
 
 const TONS: Record<Cor, Tons> = {
   brancas: { vestido: '#1b3568', manto: '#1d4fb8', joia: '#2f6fe0', gravura: '#ffc766' },
-  pretas: { vestido: '#33100f', manto: '#9c0f16', metal: '#a5705e', joia: '#d2202a', gravura: '#ff7a2e' },
+  pretas: { vestido: '#6a1016', manto: '#9c0f16', metal: '#8f8a99', semCor: 0.88, joia: '#d2202a', gravura: '#ff7a2e' },
 };
 
 /** O rei: armadura de ouro, capa até o chão e uma espada longa nas duas mãos. */

@@ -24,6 +24,7 @@ export class Nitidez {
   /** Mediana de antes de baixar, para saber se adiantou. */
   private antes: number | null = null;
   private naoAdianta = false;
+  private lento = false;
 
   constructor(densidade: number) {
     this.maxima = Math.min(densidade, 3);
@@ -39,6 +40,11 @@ export class Nitidez {
 
   get tabuleiro(): number {
     return this.nivel < this.partida ? Math.min(this.maxima, 2) : this.maxima;
+  }
+
+  /** Se o aparelho aguenta o detalhe miúdo das armaduras. Depois de um duelo lento, não volta. */
+  get capricho(): boolean {
+    return !this.lento;
   }
 
   comecar(): void {
@@ -75,6 +81,7 @@ export class Nitidez {
       this.teto = this.nivel - 1;
       return this.mudar(-1);
     }
+    if (this.mediana > LENTO) this.lento = true;
     if (this.mediana <= LENTO || this.nivel === 0 || this.naoAdianta) return false;
     const antes = this.mediana;
     this.mudar(-1);
