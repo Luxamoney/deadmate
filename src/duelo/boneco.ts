@@ -1,10 +1,7 @@
 import { Euler, Group, MathUtils, Matrix4, Mesh, type MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-<<<<<<< HEAD
 import { fundir } from './acabamento';
-=======
 import { contorno } from './contorno';
->>>>>>> origin/main
 import { dobrar } from './membro';
 import type { V3 } from './pose';
 
@@ -86,7 +83,6 @@ export class Boneco {
     if (!temMalha) throw new Error('Boneco sem malha');
   }
 
-<<<<<<< HEAD
   /** Uma peça colocada na postura original passa a seguir o osso. */
   protected prender(osso: string, peca: Object3D): void {
     const junta = fundir(peca);
@@ -98,11 +94,11 @@ export class Boneco {
     });
     this.eixo.add(junta);
     this.osso(osso).no.attach(junta);
-=======
+  }
+
   /** Pontos, no mundo, que envolvem o corpo, a roupa e as armas. */
   corpo(): Vector3[] {
     return contorno(this.raiz);
->>>>>>> origin/main
   }
 
   lugarDoOsso(nome: string): Vector3 {

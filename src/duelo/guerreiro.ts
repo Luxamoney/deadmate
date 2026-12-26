@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-import { Color, DoubleSide, FrontSide, MathUtils, type MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three';
-=======
-import { Color, DoubleSide, FrontSide, MathUtils, Mesh, type MeshStandardMaterial, type Object3D, Quaternion, SkinnedMesh, Vector3 } from 'three';
->>>>>>> origin/main
+import { Color, DoubleSide, FrontSide, MathUtils, type MeshStandardMaterial, type Object3D, Quaternion, SkinnedMesh, Vector3 } from 'three';
 import type { Cor } from '../regras/regras';
 import { base, Boneco, entre, giro, type Lutador, v } from './boneco';
 import { contornoDoOsso } from './contorno';
