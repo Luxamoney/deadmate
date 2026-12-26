@@ -1,5 +1,6 @@
-import { Color, MathUtils, Mesh, type MeshStandardMaterial, type Object3D, Quaternion, SkinnedMesh, Vector3 } from 'three';
+import { Color, DoubleSide, FrontSide, MathUtils, Mesh, type MeshStandardMaterial, type Object3D, Quaternion, SkinnedMesh, Vector3 } from 'three';
 import type { Cor } from '../regras/regras';
+import { fundir } from './acabamento';
 import { base, Boneco, entre, giro, type Lutador, v } from './boneco';
 import { contornoDoOsso } from './contorno';
 import type { Pose, V3 } from './pose';
@@ -18,22 +19,27 @@ export const PUNHO = new Vector3(-0.065, -0.101, 0.007);
 /** Do punho até a ponta da espada. */
 const COMPRIMENTO_DA_LAMINA = 1.26;
 
-const TONS: Record<Cor, { cor: string; metal: number; aspereza: number }> = {
-  brancas: { cor: '#c9c3b8', metal: 0.88, aspereza: 0.36 },
-  pretas: { cor: '#6f6a7a', metal: 0.88, aspereza: 0.34 },
-};
+/** Aço claro de um lado, aço escurecido no fogo do outro. */
+const ACO: Record<Cor, string> = { brancas: '#c9c6c1', pretas: '#7d7889' };
 
-/** Os detalhes dourados da armadura passam para a cor do exército. */
+/** O esmalte vem em verde na textura e passa para a cor do exército. */
 function tingir(material: MeshStandardMaterial, cor: Cor): void {
-  const exercito = { value: new Color(TECIDO[cor]) };
+  // A armadura é fechada: desenhar o avesso só custava tempo. A sombra segue como era.
+  material.side = FrontSide;
+  material.shadowSide = DoubleSide;
+  const uniformes = { exercito: { value: new Color(TECIDO[cor]) }, aco: { value: new Color(ACO[cor]) } };
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.exercito = exercito;
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 exercito;').replace(
+    Object.assign(shader.uniforms, uniformes);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 exercito;\nuniform vec3 aco;').replace(
       '#include <map_fragment>',
       `#include <map_fragment>
       float claro = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
-      float dourado = smoothstep(0.55, 0.85, (diffuseColor.r - diffuseColor.b) / max(claro, 0.01)) * smoothstep(0.02, 0.08, claro);
-      diffuseColor.rgb = mix(diffuseColor.rgb, exercito * (0.35 + claro * 1.5), dourado);`,
+      float esmalte = smoothstep(0.35, 0.75, (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(claro, 0.01));
+      // O latão escapa do escurecimento do aço.
+      float latao = smoothstep(0.35, 0.6, (diffuseColor.r - diffuseColor.b) / max(claro, 0.01));
+      diffuseColor.rgb = mix(diffuseColor.rgb * mix(aco, vec3(1.0), latao), exercito * (0.4 + claro * 4.5), esmalte);
+      // Na emenda entre o esmalte e o latão, a mistura das duas cores não pode ficar verde.
+      diffuseColor.g = mix(min(diffuseColor.g, max(diffuseColor.r * 0.6, diffuseColor.b)), diffuseColor.g, esmalte);`,
     );
   };
 }
@@ -45,13 +51,7 @@ export class Guerreiro extends Boneco implements Lutador {
   private readonly apoios = new Map<string, Vector3[]>();
 
   constructor(molde: Object3D, cor: Cor) {
-    super(molde, (material) => {
-      const tom = TONS[cor];
-      material.color = new Color(tom.cor);
-      material.metalness = tom.metal;
-      material.roughness = tom.aspereza;
-      tingir(material, cor);
-    });
+    super(molde, (material) => tingir(material, cor));
     for (const nome of ['pelvis', 'spine_03', 'head', 'hand_l', 'hand_r', 'foot_l', 'foot_r']) this.osso(nome);
     this.fecharMaos();
     this.traje = new Traje(cor);
@@ -86,13 +86,15 @@ export class Guerreiro extends Boneco implements Lutador {
 
   /** Uma peça colocada na postura original passa a seguir o osso. */
   protected prender(osso: string, peca: Object3D): void {
-    peca.traverse((o) => {
+    const junta = fundir(peca);
+    junta.traverse((o) => {
       if (o instanceof Mesh) {
         o.castShadow = true;
         o.receiveShadow = true;
       }
     });
-    this.osso(osso).no.attach(peca);
+    this.eixo.add(junta);
+    this.osso(osso).no.attach(junta);
   }
 
   /** Chamar depois de posicionar `raiz`. */

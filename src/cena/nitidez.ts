@@ -30,6 +30,7 @@ export class Nitidez {
   private limitado = false;
   private posando = false;
   private posePesada = false;
+  private lento = false;
 
   constructor(densidade: number) {
     this.maxima = Math.min(densidade, 3);
@@ -48,6 +49,11 @@ export class Nitidez {
     return this.nivel < this.partida ? Math.min(this.maxima, 2) : this.maxima;
   }
 
+  /** Se o aparelho aguenta o detalhe miúdo das armaduras. Depois de um duelo lento, não volta. */
+  get capricho(): boolean {
+    return !this.lento;
+  }
+
   comecar(): void {
     this.antes = null;
     this.posando = false;
@@ -60,7 +66,7 @@ export class Nitidez {
    * que usa a nitidez máxima enquanto o aparelho aguentar. Devolve se a nitidez mudou.
    */
   quadro(agora: number, pose = false): boolean {
-    const posar = pose && !this.posePesada && this.nivel >= this.partida;
+    const posar = pose && !this.posePesada && !this.lento && this.nivel >= this.partida;
     if (posar !== this.posando) {
       const antes = this.duelo;
       this.posando = posar;
@@ -111,6 +117,7 @@ export class Nitidez {
       this.teto = this.nivel - 1;
       return this.baixar();
     }
+    if (this.mediana > LENTO) this.lento = true;
     if (this.mediana <= LENTO || this.nivel === 0 || this.naoAdianta) return false;
     return this.baixar();
   }

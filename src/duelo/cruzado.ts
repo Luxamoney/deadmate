@@ -1,5 +1,6 @@
 import { Color, MathUtils, type MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three';
 import type { Cor } from '../regras/regras';
+import { PANO } from './acabamento';
 import { base, Boneco, entre, giro, type Lutador, v } from './boneco';
 import type { PoseMontada, V3 } from './pose';
 import { TECIDO } from './trajes';
@@ -15,21 +16,24 @@ const volta = (ciclos: number) => ciclos * Math.PI * 2;
 /** Rotação para a frente, em graus: positivo leva a pata para trás. */
 const balanco = (graus: number) => new Quaternion().setFromAxisAngle(X, MathUtils.degToRad(graus));
 
-/** O manto branco passa para a cor do exército; a armadura das brancas fica mais clara. */
+/** O manto branco passa para a cor do exército; aço claro de um lado, enegrecido do outro. */
 function vestir(material: MeshStandardMaterial, cor: Cor): void {
   const exercito = { value: new Color(TECIDO[cor]) };
   const brilho = { value: cor === 'brancas' ? 2.1 : 1.15 };
+  const aco = { value: new Color(cor === 'brancas' ? '#d5d3cf' : '#8a8593') };
+  material.userData[PANO] = 'manto';
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { exercito, brilho });
+    Object.assign(shader.uniforms, { exercito, brilho, aco });
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 exercito;\nuniform float brilho;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 exercito;\nuniform float brilho;\nuniform vec3 aco;')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
         float claro = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
         float cinza = 1.0 - (claro - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(claro, 0.01);
-        float manto = smoothstep(0.16, 0.34, claro) * smoothstep(0.5, 0.72, cinza);
-        diffuseColor.rgb = mix(min(diffuseColor.rgb * brilho, vec3(0.8)), exercito * (0.25 + claro * 1.5), manto);`,
+        float ferro = texture2D(metalnessMap, vMetalnessMapUv).b;
+        float manto = smoothstep(0.16, 0.34, claro) * smoothstep(0.5, 0.72, cinza) * (1.0 - smoothstep(0.2, 0.5, ferro));
+        diffuseColor.rgb = mix(mix(min(diffuseColor.rgb * brilho, vec3(0.8)), diffuseColor.rgb * mix(aco, vec3(1.0), smoothstep(0.7, 0.45, cinza)), ferro), exercito * (0.25 + claro * 1.5), manto);`,
       );
   };
 }
