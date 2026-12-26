@@ -35,7 +35,7 @@ export class Soberano extends Nobre {
 
     // A capa abre para trás; as pontas dela, um pouco para os lados.
     const foras = Array.from({ length: FITAS_DA_CAPA }, (_, k) => new Vector3((k - 2) * -0.3, 0, -1));
-    this.capa = this.pendurar(foras.map((_, k) => `capa_${k}`), 'spine_03', 0.44, foras.map((f, k) => f.setX(Math.sign(this.osso(`capa_${k}_2`).lugar.x) * Math.abs(f.x))));
+    this.capa = this.pendurar(foras.map((_, k) => `capa_${k}`), 'spine_03', 0.44, foras.map((f, k) => f.setX(Math.sign(this.osso(`capa_${k}_2`).lugar.x) * Math.abs(f.x))), true);
     this.abas = this.pendurar(['aba_0', 'aba_1'], 'pelvis', 0.133, [new Vector3(0, 0, 1), new Vector3(0, 0, -1)]);
   }
 

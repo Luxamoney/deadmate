@@ -75,7 +75,6 @@ const peaoDegola: Fecho = {
 
 /** En passant: corta de passagem, sem parar, e só olha para trás quando já passou. */
 export const PEAO_DE_PASSAGEM: Fecho = {
-  direita: 'atacante',
   dura: 1.9,
   limite: 0.96,
   atacante: (d) => [
@@ -183,13 +182,13 @@ const torreAtravessa: Fecho = {
   recuo: 0.5,
   atacante: (d) => [
     { em: 0.22, pose: { raiz: [0.06, 0, d - 1.95], maoD: [-0.34, 1.16, -0.1], lamina: [0.1, 0.12, 0.98], face: [1, 0, 0], pega: [1, 0.36, 0], tronco: [4, -30, 0], bacia: [4, -30, 0], cabeca: [-6, 54, 0], quadril: [0, -0.26, -0.08], peE: [0.06, 0, 0.36], peD: [-0.12, 0, -0.36] } },
-    { em: 0.38, ritmo: 'golpe', pose: { raiz: [0, 0, d - 1.4], maoD: [-0.1, 1.24, 0.5], lamina: [0.02, 0.08, 1], tronco: [18, 6, 0], bacia: [8, -8, 0], cabeca: [-16, 6, 0], quadril: [0, -0.26, 0.16], peE: [0.06, 0, 0.5] } },
+    { em: 0.38, ritmo: 'golpe', pose: { raiz: [0, 0, d - 1.64], maoD: [-0.1, 1.24, 0.5], lamina: [0.02, 0.08, 1], tronco: [18, 6, 0], bacia: [8, -8, 0], cabeca: [-16, 6, 0], quadril: [0, -0.26, 0.16], peE: [0.06, 0, 0.5] } },
     // Empurra pela fileira.
-    { em: 0.66, ritmo: 'freio', pose: { raiz: [0, 0, d - 0.62] } },
-    { em: 0.94, pose: { raiz: [0, 0, d - 0.42], maoD: [-0.14, 2.06, 0.02], lamina: [-0.08, 0.5, -0.86], tronco: [-14, -4, 0], bacia: [-2, -8, 0], cabeca: [14, 8, 0], quadril: [0, -0.02, 0], pega: [1, 0.36, 0], peE: [0.06, 0, 0.3], peD: [-0.1, 0, -0.3] } },
-    { em: 1.14, ritmo: 'golpe', pose: { raiz: [0, 0, d - 0.36], maoD: [-0.08, 1.38, 0.52], lamina: [0.02, 0.04, 1], tronco: [26, 2, 0], bacia: [10, -4, 0], cabeca: [-18, 0, 0], quadril: [0, -0.3, 0.12] } },
+    { em: 0.66, ritmo: 'freio', pose: { raiz: [0, 0, d - 0.94] } },
+    { em: 0.94, pose: { raiz: [0, 0, d - 0.68], maoD: [-0.14, 2.06, 0.02], lamina: [-0.08, 0.5, -0.86], tronco: [-14, -4, 0], bacia: [-2, -8, 0], cabeca: [14, 8, 0], quadril: [0, -0.02, 0], pega: [1, 0.36, 0], peE: [0.06, 0, 0.3], peD: [-0.1, 0, -0.3] } },
+    { em: 1.14, ritmo: 'golpe', pose: { raiz: [0, 0, d - 0.64], maoD: [-0.08, 1.38, 0.52], lamina: [0.02, 0.04, 1], tronco: [26, 2, 0], bacia: [10, -4, 0], cabeca: [-18, 0, 0], quadril: [0, -0.3, 0.12] } },
     { em: 1.36, pose: { maoD: [-0.08, 1.34, 0.5] } },
-    { em: 1.8, pose: { raiz: [0, 0, d - 0.8], maoD: [-0.3, 1.0, 0.3], lamina: [-0.5, -0.5, 0.7], pega: [0, 0.36, 0], maoE: [0.46, 1.0, 0.1], tronco: [-2, -8, 0], bacia: [0, -14, 0], cabeca: [4, 20, 0], quadril: [0, -0.08, 0], peE: [0.05, 0, 0.22], peD: [-0.1, 0, -0.22] } },
+    { em: 1.8, pose: { raiz: [0, 0, d - 0.95], maoD: [-0.3, 1.0, 0.3], lamina: [-0.5, -0.5, 0.7], pega: [0, 0.36, 0], maoE: [0.46, 1.0, 0.1], tronco: [-2, -8, 0], bacia: [0, -14, 0], cabeca: [4, 20, 0], quadril: [0, -0.08, 0], peE: [0.05, 0, 0.22], peD: [-0.1, 0, -0.22] } },
   ],
   vitima: [
     { em: 0.34, pose: { raiz: [0, 0, 0], tronco: [0, 0, 0], maoD: [-0.4, 1.3, 0.3] } },

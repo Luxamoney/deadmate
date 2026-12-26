@@ -6,6 +6,7 @@ import { Queda } from '../src/duelo/queda';
 import { motivoDaFinalizacao } from '../src/duelo/quando';
 import { roteiroDaCaptura, roteiroDoMate, type Papel } from '../src/duelo/roteiro';
 import { DESCONTO_DO_DUELO } from '../src/online/relogio';
+import { CENAS } from '../src/partida/cenas';
 import { lerLance, type Lance, Regras, type Tipo } from '../src/regras/regras';
 
 function jogar(texto: string, fen?: string): Lance[] {
@@ -149,5 +150,16 @@ describe('corpo que se separa', () => {
     const baixo = Math.min(...apoios.map((p) => p.clone().applyQuaternion(fim.giro).add(fim.lugar).y));
     expect(Math.abs(baixo)).toBeLessThan(0.03);
     expect(a.batidas.length).toBeGreaterThan(0);
+  });
+});
+
+describe('endereços que mostram cada cena', () => {
+  it.each(Object.entries(CENAS))('?cena=%s: o lance indicado mostra a finalização ou o mate da peça', (nome, { fen, lance }) => {
+    const lances = jogar(lance, fen);
+    if (nome.startsWith('mate-')) {
+      expect(lances[0]!.notacao).toMatch(/#$/);
+      expect(lances[0]!.peca).toBe(nome.slice(5));
+      expect(lances[0]!.capturada).toBeUndefined();
+    } else expect(motivoDaFinalizacao(lances)).not.toBeNull();
   });
 });
