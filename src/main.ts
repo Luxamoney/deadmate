@@ -25,7 +25,7 @@ async function iniciar(): Promise<void> {
   som.ligado = preferencias.som;
   let cena: Cena;
   try {
-    cena = new Cena(tela, await carregarModelos(), som);
+    cena = new Cena(tela, await carregarModelos(), som, () => interfaceDoJogo.areaLivre());
   } catch (erro) {
     console.error(erro);
     mostrarFalha(raiz, () => void iniciar());

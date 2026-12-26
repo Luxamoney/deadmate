@@ -26,7 +26,23 @@ describe('Nitidez dos duelos', () => {
   it('não cai com engasgos soltos nem com o limite de 30 quadros da economia de bateria', () => {
     const n = new Nitidez(3);
     expect(Math.min(...duelar(n, (_, i) => (i % 3 === 0 ? 50 : 33.3)))).toBe(2);
-    expect(n.duelo).toBe(2);
+    expect(n.duelo).toBeGreaterThanOrEqual(2);
+  });
+
+  it('chega à nitidez máxima mesmo preso em 30 quadros, se isso não pesar', () => {
+    const n = new Nitidez(3);
+    for (let i = 0; i < 3; i++) duelar(n, () => 33.3);
+    expect(duelar(n, () => 33.3).every((r) => r === 3)).toBe(true);
+    const pesado = new Nitidez(3);
+    for (let i = 0; i < 3; i++) duelar(pesado, (r) => (r > 2 ? 50 : 33.3));
+    expect(Math.max(...duelar(pesado, (r) => (r > 2 ? 50 : 33.3)))).toBe(2);
+  });
+
+  it('mantém a máxima quando a economia de bateria liga no meio', () => {
+    const n = new Nitidez(3);
+    for (let i = 0; i < 3; i++) duelar(n, () => 16.7);
+    duelar(n, () => 33.3);
+    expect(duelar(n, () => 33.3).every((r) => r === 3)).toBe(true);
   });
 
   it('devolve a nitidez quando baixar não deixou o jogo mais rápido', () => {
@@ -56,6 +72,20 @@ describe('Nitidez dos duelos', () => {
     expect(Math.max(...duelar(medio, custo))).toBe(2);
   });
 
+  it('desenha a pose final na máxima, e desiste dela se pesar', () => {
+    for (const [custo, esperada] of [[33, 3], [80, 2]] as const) {
+      const n = new Nitidez(3);
+      let agora = 0;
+      n.comecar();
+      n.quadro((agora += 33), true);
+      expect(n.duelo).toBe(3);
+      for (let i = 0; i < 12; i++) n.quadro((agora += custo), true);
+      expect(n.duelo).toBe(esperada);
+      n.quadro((agora += 33), false);
+      expect(n.duelo).toBe(2);
+    }
+  });
+
   it('deixa o tabuleiro na nitidez máxima, menos em aparelho fraco', () => {
     const n = new Nitidez(3);
     expect(n.tabuleiro).toBe(3);
@@ -72,5 +102,14 @@ describe('Nitidez dos duelos', () => {
     expect(monitor.capricho).toBe(false);
     duelar(monitor, () => 16.7);
     expect(monitor.capricho).toBe(false);
+  });
+
+  it('não tenta a pose no máximo em aparelho que já se mostrou lento', () => {
+    const n = new Nitidez(3);
+    let agora = 0;
+    n.comecar();
+    for (let i = 0; i < 80; i++) n.quadro((agora += 100));
+    for (let i = 0; i < 5; i++) n.quadro((agora += 100), true);
+    expect(n.duelo).toBeLessThanOrEqual(2);
   });
 });

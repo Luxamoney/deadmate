@@ -1,6 +1,6 @@
 import { Fog, Group, MathUtils, type Mesh, type MeshStandardMaterial, type Object3D, type PerspectiveCamera, PointLight, type Scene, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { subirImagem } from '../cena/enquadramento';
+import { type AreaLivre, encaixar, subirImagem } from '../cena/enquadramento';
 import { afinarTexturas } from '../cena/modelos';
 import type { Cor } from '../regras/regras';
 import { Acabamento } from './acabamento';
@@ -45,6 +45,8 @@ const CAMERA_LENTA = 0.12;
 /** Andamento dos golpes no modo completo; os roteiros são escritos para 1. */
 const ANDAMENTO = 0.85;
 const SEM_NEBLINA = 1000;
+/** Velocidade com que a câmera se ajusta ao fim do duelo: abre depressa, porque o vencedor ergue a arma de repente. */
+const AJUSTE = { abrir: 16, fechar: 6 };
 
 const suave = (t: number) => t * t * (3 - 2 * t);
 const trecho = (t: number, de: number, ate: number) => MathUtils.clamp((t - de) / (ate - de), 0, 1);
@@ -57,6 +59,7 @@ export interface Vista {
   alvo: Vector3;
   fov: number;
   subida: number;
+  livre: AreaLivre;
 }
 
 export interface Combate {
@@ -67,7 +70,7 @@ export interface Combate {
   destino: Vector3;
   outras: Mesh[];
   /** Chamado antes de cada quadro, para ajustar a nitidez ao que o aparelho aguenta. */
-  medir(): void;
+  medir(posando: boolean): void;
   /** Chamada uma vez, quando o derrotado cai ou quando o duelo é pulado. */
   aoDerrotar: () => void;
   /** No xeque-mate, o atacante volta para a casa dele e a peça do rei fica deitada na dela. */
@@ -116,6 +119,8 @@ export class Palco {
   /** Guarda os dois lutadores; virá-lo do avesso espelha o duelo inteiro. */
   private readonly arena = new Group();
   private pulado = false;
+  /** Quanto a câmera já se moveu para enquadrar o fim, nos eixos dela. */
+  private readonly ajuste = new Vector3();
 
   private constructor(
     cavaleiro: Object3D,
@@ -199,6 +204,7 @@ export class Palco {
     this.cena.remove(...elenco);
     this.sangue.limpar();
     for (const c of this.cortaveis.values()) c.aquecer(false);
+    for (const l of lutadores) l.corpo();
     this.fumaca.limpar();
     this.estouro.limpar();
     this.rachadura.limpar();
@@ -230,6 +236,7 @@ export class Palco {
   /** `vistaDoTabuleiro` é lida a cada quadro, porque a tela pode girar no meio. */
   async encenar(c: Combate, preferencias: Preferencias, vistaDoTabuleiro: () => Vista): Promise<void> {
     this.pulado = false;
+    this.ajuste.set(0, 0, 0);
     const { roteiro } = c;
     const rapido = preferencias.duelos === 'rapidos';
     const inicio = rapido ? roteiro.inicioRapido : 0;
@@ -287,7 +294,8 @@ export class Palco {
 
       await this.repetir((dt) => {
         real += dt;
-        c.medir();
+        // Na pose final quase nada se mexe: é a hora de gastar em nitidez.
+        c.medir(t > Math.min(derrota + 0.1, total - AFASTAR - 0.3) && t < total - AFASTAR);
         // Depois do golpe final, a cena quase para por um instante.
         const ritmo = pausa > 0 ? dt * CAMERA_LENTA : dt;
         pausa = Math.max(0, pausa - dt);
@@ -394,6 +402,7 @@ export class Palco {
         this.neblina.near = proximidade > 0.02 ? longe + 0.7 + (1 - proximidade) * 14 : SEM_NEBLINA;
         this.neblina.far = this.neblina.near + 4.5;
         this.filmar(vistaDoTabuleiro(), foco, lado, proximidade, t / total, tremor, real, roteiro.abertura * (1 - perto) * (this.auras.has(vitima) && !roteiro.recuo ? 1 - 0.14 * queda : 1), perto);
+        if (queda > 0) this.enquadrarFim([atacante, vitima], vistaDoTabuleiro().livre, dt, proximidade);
         this.desenhar();
         this.clarear(real < claraoAte ? vitima.peito() : null);
         return !this.pulado && t < total;
@@ -629,6 +638,17 @@ export class Palco {
     // No duelo a imagem fica centrada nos lutadores.
     subirImagem(this.camera, tabuleiro.subida * (1 - proximidade));
     this.camera.lookAt(alvo);
+  }
+
+  /** Traz o vencedor e o derrotado para a parte da tela sem placar, faixa nem botão. */
+  private enquadrarFim(lutadores: Lutador[], livre: AreaLivre, dt: number, proximidade: number): void {
+    this.camera.updateMatrixWorld();
+    const pontos = lutadores.flatMap((l) => l.corpo());
+    const alvo = encaixar(this.camera, pontos, livre);
+    const velocidade = alvo.z > this.ajuste.z ? AJUSTE.abrir : AJUSTE.fechar;
+    this.ajuste.lerp(alvo, 1 - Math.exp(-dt * velocidade));
+    this.camera.position.add(this.ajuste.clone().multiplyScalar(proximidade).applyQuaternion(this.camera.quaternion));
+    this.camera.position.y = Math.max(this.camera.position.y, 0.15);
   }
 
   private clarear(lugar: Vector3 | null): void {
