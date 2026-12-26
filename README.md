@@ -84,7 +84,7 @@ O duelo online usa o Firebase Realtime Database, com o acesso protegido por `dat
 - `src`: código do jogo, em TypeScript com [Three.js](https://threejs.org) e [chess.js](https://github.com/jhlywa/chess.js). A inteligência artificial fica em `src/ia`, e o duelo online, em `src/online`.
 - `testes`: testes automáticos.
 - `public`: modelos e sons prontos.
-- `ferramentas`: programas que preparam os modelos, no Blender, e os sons. Os arquivos originais não estão aqui; os endereços estão nos créditos.
+- `ferramentas`: programas que preparam os modelos, no Blender (aberto no programa ou instalado como o pacote `bpy` do Python), e os sons. Os arquivos originais não estão aqui; os endereços estão nos créditos.
 - `imagens`: os prints desta página.
 - `docs`: o jogo pronto.
 
