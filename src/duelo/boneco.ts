@@ -1,5 +1,6 @@
 import { Euler, Group, MathUtils, Matrix4, Mesh, type MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { fundir } from './acabamento';
 import { contorno } from './contorno';
 import { dobrar } from './membro';
 import type { V3 } from './pose';
@@ -80,6 +81,19 @@ export class Boneco {
       });
     });
     if (!temMalha) throw new Error('Boneco sem malha');
+  }
+
+  /** Uma peça colocada na postura original passa a seguir o osso. */
+  protected prender(osso: string, peca: Object3D): void {
+    const junta = fundir(peca);
+    junta.traverse((o) => {
+      if (o instanceof Mesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+    this.eixo.add(junta);
+    this.osso(osso).no.attach(junta);
   }
 
   /** Pontos, no mundo, que envolvem o corpo, a roupa e as armas. */

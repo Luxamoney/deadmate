@@ -2,6 +2,7 @@ import { Color, MathUtils, type MeshStandardMaterial, type Object3D, Quaternion,
 import type { Cor } from '../regras/regras';
 import { PANO } from './acabamento';
 import { base, Boneco, entre, giro, type Lutador, v } from './boneco';
+import { elmoDoCruzado } from './elmo';
 import type { PoseMontada, V3 } from './pose';
 import { TECIDO } from './trajes';
 
@@ -10,6 +11,7 @@ const MAO = new Vector3(-0.54, 1.58, -0.216);
 const CABO = new Vector3(-0.07, -0.515, 0.505).normalize();
 const FIO = new Vector3(0, 0.7, 0.7);
 const ATE_A_LAMINA = 1.15;
+const BASE_DO_ELMO = new Vector3(0.006, 2.41, -0.058);
 
 const X = new Vector3(1, 0, 0);
 const volta = (ciclos: number) => ciclos * Math.PI * 2;
@@ -44,6 +46,11 @@ export class Cruzado extends Boneco implements Lutador {
 
   constructor(molde: Object3D, cor: Cor) {
     super(molde, (m) => vestir(m, cor));
+    const elmo = elmoDoCruzado(cor);
+    elmo.position.copy(BASE_DO_ELMO);
+    // Quem monta olha um pouco para baixo, como no arquivo.
+    elmo.rotation.x = 0.12;
+    this.prender('elmo', elmo);
   }
 
   /** Chamar depois de posicionar `raiz`. */
