@@ -181,6 +181,20 @@ button:focus-visible {
   text-shadow: 0 2px 8px #000;
 }
 
+.resposta {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.resposta[hidden] {
+  display: none;
+}
+
+.resposta button {
+  flex: 1;
+}
+
 .barra {
   display: flex;
   gap: 8px;
@@ -232,6 +246,13 @@ button:focus-visible {
 .principal:disabled {
   background: rgb(227 181 101 / 0.25);
   border-color: transparent;
+}
+
+.versao {
+  margin: 12px 0 0;
+  font-size: 13px;
+  opacity: 0.6;
+  text-align: center;
 }
 
 .discreto {

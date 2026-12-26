@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { gerarCodigo, lerCodigo, linkDaSala } from '../src/online/codigo';
 import { DESCONTO_DO_DUELO, escreverTempo, tempoRestante } from '../src/online/relogio';
-import { corDe, jogoAtual, lancesDe, type Sala } from '../src/online/sala';
+import { corDe, empatePara, ESPERA_DO_EMPATE, jogoAtual, lancesDe, type Sala } from '../src/online/sala';
 import { escreverLance, lerLance } from '../src/regras/regras';
 
 const sala = (parte: Partial<Sala> = {}): Sala => ({
@@ -24,6 +24,31 @@ describe('código da sala', () => {
     const codigo = gerarCodigo();
     expect(lerCodigo(codigo)).toBe(codigo);
     expect(linkDaSala('AB2CD', 'https://x.io/deadmate/?sala=ZZZZZ#a')).toBe('https://x.io/deadmate/?sala=AB2CD');
+  });
+});
+
+describe('empate', () => {
+  it('a proposta vale até o próximo lance', () => {
+    const jogo = { proposta: { por: 'a', i: 4 } } as const;
+    expect(empatePara('a', jogo, 4)).toBe('proposto');
+    expect(empatePara('b', jogo, 4)).toBe('recebido');
+    expect(empatePara('b', jogo, 5)).toBeNull();
+    expect(empatePara('a', {}, 4)).toBeNull();
+  });
+
+  it('a recusa avisa quem propôs e segura uma nova proposta dele', () => {
+    const jogo = { proposta: { por: 'a', i: 0 }, recusa: { por: 'b', i: 0 } } as const;
+    expect(empatePara('a', jogo, 0)).toBe('recusado');
+    expect(empatePara('b', jogo, 0)).toBeNull();
+    expect(empatePara('a', jogo, 1)).toBe('aguardar');
+    expect(empatePara('a', jogo, ESPERA_DO_EMPATE - 1)).toBe('aguardar');
+    expect(empatePara('a', jogo, ESPERA_DO_EMPATE)).toBeNull();
+  });
+
+  it('quem recusou pode propor logo em seguida', () => {
+    const jogo = { proposta: { por: 'b', i: 3 }, recusa: { por: 'b', i: 3 } } as const;
+    expect(empatePara('b', jogo, 3)).toBe('proposto');
+    expect(empatePara('a', jogo, 3)).toBe('recebido');
   });
 });
 

@@ -5,6 +5,7 @@ import { escreverTempo } from '../online/relogio';
 import type { DueloVisto, Espera } from '../online/saguao';
 import type { Estado } from '../partida/partida';
 import { type Cor, outraCor, type Promocao, type Resultado, type Tipo } from '../regras/regras';
+import { VERSAO } from '../versao';
 
 const SIMBOLOS: Record<Tipo, string> = { rei: '♚', dama: '♛', torre: '♜', bispo: '♝', cavalo: '♞', peao: '♟' };
 const VALORES: Record<Tipo, number> = { rei: 0, dama: 9, torre: 5, bispo: 3, cavalo: 3, peao: 1 };
@@ -46,6 +47,7 @@ export interface Acoes {
     entrar(codigo: string): void;
     cancelar(): void;
     empate(): void;
+    recusarEmpate(): void;
     desistir(): void;
     revanche(): void;
   };
@@ -61,6 +63,8 @@ export class Interface {
   private readonly topo = this.criarPlacar();
   private readonly base = this.criarPlacar();
   private readonly aviso = criar('p', 'aviso');
+  /** Resposta ao empate, longe da barra para ninguém aceitar sem querer. */
+  private readonly respostaAoEmpate: HTMLElement;
   private readonly botaoVoltar: HTMLButtonElement;
   private readonly botaoNovo: HTMLButtonElement;
   private readonly janela = criar('dialog', 'janela');
@@ -80,6 +84,13 @@ export class Interface {
     this.pular.hidden = true;
     this.pular.addEventListener('click', () => acoes.pularDuelo());
     this.aviso.setAttribute('role', 'status');
+    this.respostaAoEmpate = criar(
+      'div',
+      'resposta',
+      this.botao('Recusar', () => acoes.online.recusarEmpate()),
+      this.botao('Aceitar empate', () => acoes.online.empate(), 'principal'),
+    );
+    this.respostaAoEmpate.hidden = true;
     this.botaoVoltar = this.botao('Voltar', () => this.primeiroBotao());
     this.botaoNovo = this.botao('Novo jogo', () => (this.duelando() ? this.confirmarDesistencia() : this.escolherPartida()));
     const barra = criar(
@@ -98,7 +109,7 @@ export class Interface {
       else this.fecharFim();
     });
     raiz.replaceChildren(
-      criar('header', 'topo', this.topo.raiz, this.aviso),
+      criar('header', 'topo', this.topo.raiz, this.aviso, this.respostaAoEmpate),
       criar('footer', 'base', this.base.raiz, barra),
       this.clarao,
       this.pular,
@@ -156,13 +167,18 @@ export class Interface {
 
     const acabou = estado.resultado.tipo !== 'andamento';
     if (!acabou) this.fimFechado = false;
-    this.aviso.textContent = acabou ? '' : this.avisoDoDuelo() || (estado.xeque && !estado.animando ? 'Xeque!' : '');
+    this.aviso.textContent = acabou ? '' : this.avisoDoDuelo(estado) || (estado.xeque && !estado.animando ? 'Xeque!' : '');
 
     const janela = this.janela.dataset.tipo ?? '';
     if (['partida', 'espera'].includes(janela)) return;
     if (estado.promocaoPendente) this.abrirPromocao(estado.promocaoPendente.cor);
     else if (acabou && !estado.animando && !this.fimFechado) this.abrirFim(estado.resultado);
     else if (['promocao', 'fim'].includes(janela)) this.fechar();
+  }
+
+  /** Na tela de escolha, sem nada que uma recarga da página fizesse perder. */
+  escolhendo(): boolean {
+    return this.janela.open && this.janela.dataset.tipo === 'partida';
   }
 
   private duelando(): boolean {
@@ -179,10 +195,10 @@ export class Interface {
   private nomearBotoes(estado: Estado): void {
     const { duelo } = this;
     const duelando = this.duelando();
-    const recebido = duelando && duelo?.empate === 'recebido';
-    this.botaoVoltar.textContent = !duelo ? 'Voltar' : recebido ? 'Aceitar empate' : duelando ? 'Empate' : 'Revanche';
-    this.botaoVoltar.classList.toggle('principal', recebido);
-    this.botaoVoltar.disabled = !duelo ? !estado.podeVoltar : duelando ? duelo.empate === 'proposto' : !this.podePedirRevanche(duelo);
+    // Uma proposta que chega no meio de um duelo espera a cena acabar.
+    this.respostaAoEmpate.hidden = !(duelando && !estado.animando && duelo?.empate === 'recebido');
+    this.botaoVoltar.textContent = !duelo ? 'Voltar' : duelando ? 'Empate' : 'Revanche';
+    this.botaoVoltar.disabled = !duelo ? !estado.podeVoltar : duelando ? duelo.empate !== null : !this.podePedirRevanche(duelo);
     this.botaoNovo.textContent = duelando ? 'Desistir' : 'Novo jogo';
   }
 
@@ -190,11 +206,13 @@ export class Interface {
     return duelo.conectado && duelo.oponentePresente && duelo.revanche !== 'pedida';
   }
 
-  private avisoDoDuelo(): string {
+  private avisoDoDuelo({ animando }: Estado): string {
     const { duelo } = this;
     if (!duelo) return '';
     if (!duelo.conectado) return 'Reconectando…';
+    if (animando) return '';
     if (duelo.empate === 'recebido') return `${this.oponente(duelo)} propõe empate`;
+    if (duelo.empate === 'recusado') return `${this.oponente(duelo)} recusou o empate`;
     return duelo.empate === 'proposto' ? 'Empate proposto' : '';
   }
 
@@ -506,6 +524,7 @@ export class Interface {
       chave('Som', 'som'),
       chave('Clarão no golpe final', 'clarao'),
       this.botao('Pronto', () => this.fecharFim(), 'principal'),
+      criar('p', 'versao', `Versão de ${VERSAO}`),
     );
   }
 

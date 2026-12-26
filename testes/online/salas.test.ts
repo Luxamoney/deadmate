@@ -3,7 +3,7 @@ import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import { connectDatabaseEmulator, get, getDatabase, ref, serverTimestamp, set, update } from 'firebase/database';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Conexao } from '../../src/online/conexao';
-import { cheia, type Sala } from '../../src/online/sala';
+import { cheia, empatePara, ESPERA_DO_EMPATE, type Sala } from '../../src/online/sala';
 import { buscarOponente, criarSala, desfazerSala, entrarNaSala, lerSala, SalaAoVivo } from '../../src/online/salas';
 
 const apps: FirebaseApp[] = [];
@@ -72,6 +72,63 @@ describe('sala por convite', () => {
     await expect(set(em(ana, fim), { motivo: 'acordo', por: 'a' })).rejects.toThrow(RECUSADO);
     await set(em(beto, fim), { motivo: 'acordo', por: 'b' });
     await expect(set(em(ana, 'jogos/0/lances/0'), lance(0, 'e2e4'))).rejects.toThrow(RECUSADO);
+  });
+
+  it('recusar o empate não encerra a partida, e o oponente fica sabendo', async () => {
+    const { ana, beto, codigo, em } = await duelo();
+    let sala: Sala | null = null;
+    const deAna = new SalaAoVivo(ana.db, codigo, 'a', { aoMudar: (s) => (sala = s), aoConectar: () => undefined });
+    const deBeto = new SalaAoVivo(beto.db, codigo, 'b', { aoMudar: () => undefined, aoConectar: () => undefined });
+    const visto = () => empatePara('a', sala?.jogos?.[0] ?? {}, 0);
+    deAna.proporEmpate(0, 0);
+    await expect.poll(visto).toBe('proposto');
+    deBeto.recusarEmpate(0, 0);
+    await expect.poll(visto).toBe('recusado');
+    await set(em(ana, 'jogos/0/lances/0'), lance(0, 'e2e4'));
+    deAna.sair();
+    deBeto.sair();
+  });
+
+  it('só quem recebeu recusa, e a recusa impede o acordo dos dois lados', async () => {
+    const { ana, beto, intruso, em } = await duelo();
+    const [proposta, recusa, fim] = ['jogos/0/proposta', 'jogos/0/recusa', 'jogos/0/fim'];
+    await expect(set(em(beto, recusa), { por: 'b', i: 0 })).rejects.toThrow(RECUSADO);
+    await set(em(ana, proposta), { por: 'a', i: 0 });
+    await expect(set(em(ana, recusa), { por: 'a', i: 0 })).rejects.toThrow(RECUSADO);
+    await expect(set(em(ana, recusa), { por: 'b', i: 0 })).rejects.toThrow(RECUSADO);
+    await expect(set(em(intruso, recusa), { por: 'b', i: 0 })).rejects.toThrow(RECUSADO);
+    await expect(set(em(beto, recusa), { por: 'b', i: 1 })).rejects.toThrow(RECUSADO);
+    await set(em(beto, recusa), { por: 'b', i: 0 });
+    await expect(set(em(ana, fim), { motivo: 'acordo', por: 'a' })).rejects.toThrow(RECUSADO);
+    await expect(set(em(beto, fim), { motivo: 'acordo', por: 'b' })).rejects.toThrow(RECUSADO);
+    await expect(set(em(ana, proposta), { por: 'a', i: 0 })).rejects.toThrow(RECUSADO);
+    await set(em(beto, proposta), { por: 'b', i: 0 });
+    await set(em(ana, fim), { motivo: 'acordo', por: 'a' });
+  });
+
+  it('proposta antiga não vale acordo nem recusa, e a espera depois da recusa vale no banco', async () => {
+    const { ana, beto, em } = await duelo();
+    const jogar = (i: number) => set(em(i % 2 ? beto : ana, `jogos/0/lances/${i}`), lance(i, ['b1c3', 'b8c6', 'c3b1', 'c6b8'][i % 4]!));
+    await set(em(ana, 'jogos/0/proposta'), { por: 'a', i: 0 });
+    // O lance chega junto com a recusa: a proposta cai de qualquer jeito.
+    await jogar(0);
+    await expect(set(em(beto, 'jogos/0/recusa'), { por: 'b', i: 0 })).rejects.toThrow(RECUSADO);
+    await expect(set(em(beto, 'jogos/0/fim'), { motivo: 'acordo', por: 'b' })).rejects.toThrow(RECUSADO);
+    await expect(set(em(ana, 'jogos/0/proposta'), { por: 'a', i: 0 })).rejects.toThrow(RECUSADO);
+    await set(em(ana, 'jogos/0/proposta'), { por: 'a', i: 1 });
+    await set(em(beto, 'jogos/0/recusa'), { por: 'b', i: 1 });
+    for (let i = 1; i < ESPERA_DO_EMPATE; i++) await jogar(i);
+    await expect(set(em(ana, 'jogos/0/proposta'), { por: 'a', i: ESPERA_DO_EMPATE })).rejects.toThrow(RECUSADO);
+    await jogar(ESPERA_DO_EMPATE);
+    await set(em(ana, 'jogos/0/proposta'), { por: 'a', i: ESPERA_DO_EMPATE + 1 });
+    await set(em(beto, 'jogos/0/fim'), { motivo: 'acordo', por: 'b' });
+  });
+
+  it('quando os dois propõem juntos, fica uma proposta só, que o outro pode aceitar', async () => {
+    const { ana, beto, em } = await duelo();
+    await Promise.all([set(em(ana, 'jogos/0/proposta'), { por: 'a', i: 0 }), set(em(beto, 'jogos/0/proposta'), { por: 'b', i: 0 })]);
+    const { por } = (await get(em(ana, 'jogos/0/proposta'))).val() as { por: 'a' | 'b' };
+    await set(em(por === 'a' ? beto : ana, 'jogos/0/fim'), { motivo: 'acordo', por: por === 'a' ? 'b' : 'a' });
   });
 
   it('a revanche precisa dos dois e inverte as cores', async () => {

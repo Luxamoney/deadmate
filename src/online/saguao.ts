@@ -4,7 +4,7 @@ import { linkDaSala } from './codigo';
 import { type Conexao, conectar } from './conexao';
 import { guardarSala } from './lembranca';
 import { tempoRestante } from './relogio';
-import { type Assento, cheia, corDe, type Fim, jogoAtual, lancesDe, type Sala } from './sala';
+import { type Assento, cheia, corDe, type Empate, empatePara, type Fim, jogoAtual, lancesDe, type Sala } from './sala';
 import { buscarOponente, criarSala, desfazerSala, entrarNaSala, ErroDeSala, esperarConvidado, lerSala, meuAssento, SalaAoVivo } from './salas';
 
 /** O que a interface mostra durante um duelo online. */
@@ -13,7 +13,7 @@ export interface DueloVisto {
   minhaCor: Cor;
   conectado: boolean;
   oponentePresente: boolean;
-  empate: 'proposto' | 'recebido' | null;
+  empate: Empate;
   revanche: 'pedida' | 'recebida' | null;
 }
 
@@ -124,6 +124,10 @@ export class Saguao {
     this.duelo?.empate();
   }
 
+  recusarEmpate(): void {
+    this.duelo?.recusarEmpate();
+  }
+
   desistir(): void {
     this.duelo?.desistir();
   }
@@ -181,6 +185,8 @@ class DueloAoVivo {
   /** Acompanha a sala, sem esperar as animações, para saber quais lances foram capturas. */
   private regras = new Regras();
   private capturou: boolean[] = [];
+  /** Último empate recusado neste aparelho. */
+  private recusado: { jogo: number; i: number } | null = null;
 
   constructor(
     private readonly partida: Partida,
@@ -218,8 +224,17 @@ class DueloAoVivo {
 
   /** Propõe o empate ou aceita o que o oponente propôs. */
   empate(): void {
-    if (this.propostaDeEmpate() === 'recebido') this.aoVivo.encerrar(this.jogo, 'acordo');
-    else this.aoVivo.proporEmpate(this.jogo, this.lances.length);
+    const empate = this.propostaDeEmpate();
+    if (empate === 'recebido') this.aoVivo.encerrar(this.jogo, 'acordo');
+    else if (!empate) this.aoVivo.proporEmpate(this.jogo, this.lances.length);
+  }
+
+  recusarEmpate(): void {
+    if (this.propostaDeEmpate() !== 'recebido') return;
+    // Vale aqui mesmo que a gravação falhe.
+    this.recusado = { jogo: this.jogo, i: this.lances.length };
+    this.aoVivo.recusarEmpate(this.jogo, this.lances.length);
+    this.avisar();
   }
 
   desistir(): void {
@@ -274,11 +289,11 @@ class DueloAoVivo {
     return { tipo: 'vitoria', vencedor: outraCor(corDe(this.sala!, por, this.jogo)), motivo };
   }
 
-  private propostaDeEmpate(): DueloVisto['empate'] {
-    const proposta = this.sala?.jogos?.[this.jogo]?.proposta;
-    // Um lance novo derruba a proposta.
-    if (!proposta || proposta.i !== this.lances.length) return null;
-    return proposta.por === this.assento ? 'proposto' : 'recebido';
+  private propostaDeEmpate(): Empate {
+    const i = this.lances.length;
+    const empate = empatePara(this.assento, this.sala?.jogos?.[this.jogo] ?? {}, i);
+    const recusei = this.recusado?.jogo === this.jogo && this.recusado.i === i;
+    return empate === 'recebido' && recusei ? null : empate;
   }
 
   private avisar(): void {
