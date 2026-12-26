@@ -187,6 +187,9 @@ export class Particulas {
   private readonly pocas = Array.from({ length: 4 }, () => ({ malha: new Mesh(poca(), this.materialDaMancha), idade: 0, raio: 0 }));
   private proximaPoca = 0;
 
+  /** Sem sangue: tudo o que seria sangue vira faísca. */
+  seco = false;
+
   constructor() {
     for (const c of this.todos) {
       this.grupo.add(c.malha);
@@ -215,6 +218,7 @@ export class Particulas {
   }
 
   sangrar(lugar: Vector3, direcao: Vector3, quantas = 170): void {
+    if (this.seco) return this.faiscar(lugar, direcao, Math.round(quantas / 4));
     for (let i = 0; i < quantas; i++) {
       // Um jato principal e respingos soltos em volta.
       const jato = i < quantas * 0.6;
@@ -231,6 +235,7 @@ export class Particulas {
 
   /** Jato fino e contínuo de uma ferida aberta. `forca` vai de 0 a 1 e segue o pulso. */
   esguichar(lugar: Vector3, sentido: Vector3, quantas: number, forca: number): void {
+    if (this.seco) return;
     for (let i = 0; i < quantas; i++) {
       const velocidade = sentido.clone().multiplyScalar(sorteio(0.35, 1.35) * forca).add(solto().multiplyScalar(0.13)).add(new Vector3(0, 0.25 * forca, 0));
       const jato = { lugar: lugar.clone().addScaledVector(solto(), 0.012), velocidade, vida: 2.5 };
@@ -241,6 +246,7 @@ export class Particulas {
 
   /** Fios que acompanham a lâmina, em leque. */
   desfiar(lugar: Vector3, sentido: Vector3, quantos: number, forca: number): void {
+    if (this.seco) return;
     for (let i = 0; i < quantos; i++) {
       const velocidade = sentido.clone().multiplyScalar(sorteio(0.5, 1.5) * forca).add(solto().multiplyScalar(0.4)).add(new Vector3(0, sorteio(0.1, 0.9), 0));
       this.fios.soltar({ lugar: lugar.clone().addScaledVector(solto(), 0.025), velocidade, tamanho: sorteio(0.002, 0.0045), vida: 2.5 });
@@ -248,11 +254,21 @@ export class Particulas {
   }
 
   empocar(lugar: Vector3, raio = 0.52): void {
+    if (this.seco) return;
     const p = this.pocas[this.proximaPoca++ % this.pocas.length]!;
     p.malha.position.set(lugar.x, 0.003 + (this.proximaPoca % 4) * 0.0004, lugar.z);
     p.malha.visible = true;
     p.idade = 0;
     p.raio = raio;
+  }
+
+  /** Rastro de quem é arrastado: gotas rentes ao piso, que mancham na hora. */
+  riscar(lugar: Vector3): void {
+    if (this.seco) return;
+    for (let i = 0; i < 3; i++) {
+      const de = lugar.clone().add(new Vector3(sorteio(-0.07, 0.07), 0.013, sorteio(-0.07, 0.07)));
+      this.sangue.soltar({ lugar: de, velocidade: new Vector3(sorteio(-0.05, 0.05), -1, sorteio(-0.05, 0.05)), tamanho: sorteio(0.007, 0.014), vida: 1 });
+    }
   }
 
   /** Torrões de terra e lascas. */

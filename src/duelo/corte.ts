@@ -25,6 +25,8 @@ export interface Emenda {
   fracao: number;
   /** Armadura oca: em vez de fechar a borda do metal, mostra um pescoço com este raio, em metros. */
   toco?: number;
+  /** Osso de onde a emenda é medida, quando não é o próprio `osso`: o elmo do cruzado sai inteiro. */
+  desde?: string;
 }
 
 export type Emendas = Partial<Record<Parte, Emenda>>;
@@ -37,6 +39,12 @@ const BRACOS: Emendas = {
 export const DE_CORPO: Emendas = { ...BRACOS, cabeca: { osso: 'neck_01', seguinte: 'head', fracao: 0.45, toco: 0.05 } };
 /** Peão, torre e bispo são armaduras ocas. */
 export const DE_ARMADURA: Emendas = { ...BRACOS, cabeca: { osso: 'neck_01', seguinte: 'head', fracao: 0.45, toco: 0.068 } };
+
+/** O cavaleiro montado: quem perde a cabeça ou o braço é ele, nunca o cavalo. */
+export const DE_CRUZADO: Emendas = {
+  bracoD: { osso: 'antebraco', seguinte: 'machado', fracao: 0.3 },
+  cabeca: { osso: 'elmo', seguinte: 'elmo', desde: 'tronco', fracao: 0.94, toco: 0.062 },
+};
 
 /** Da borda para o meio: distância, saliência em metros e cor. O osso fica um pouco para fora. */
 const ANEIS = [
@@ -120,7 +128,7 @@ function planoDe(malha: SkinnedMesh, e: Emenda): { ponto: Vector3; normal: Vecto
     const daMalha = malha.skeleton.boneInverses[i]!.clone().multiply(malha.bindMatrix).invert();
     return new Vector3().setFromMatrixPosition(daMalha);
   };
-  const [de, ate] = [lugar(e.osso), lugar(e.seguinte)];
+  const [de, ate] = [lugar(e.desde ?? e.osso), lugar(e.seguinte)];
   if (!de || !ate) return null;
   return { ponto: de.clone().lerp(ate, e.fracao), comprimento: de.distanceTo(ate), normal: ate.sub(de).normalize() };
 }
@@ -251,11 +259,11 @@ function fatiar(malha: SkinnedMesh, emendas: Emendas, principal: boolean): Fatia
     }
     triangulos = ficam;
     // Quantas unidades da malha valem um metro, medido entre as duas juntas.
-    const metros = cortado.getWorldPosition(new Vector3()).distanceTo(seguinte.getWorldPosition(new Vector3()));
+    const metros = (osso(e.desde ?? e.osso) ?? cortado).getWorldPosition(new Vector3()).distanceTo(seguinte.getWorldPosition(new Vector3()));
     const metro = plano.comprimento / metros;
     const ponto = (i: number): Ponto => ({ lugar: new Vector3().fromArray(v.ler('position', i)), ossos: v.ler('skinIndex', i), pesos: v.ler('skinWeight', i) });
     const contorno = e.toco
-      ? principal ? rodela(plano.ponto, plano.normal, e.toco * metro, nomes.indexOf(e.osso)) : []
+      ? principal ? rodela(plano.ponto, plano.normal, e.toco * metro, nomes.indexOf(e.desde ?? e.osso)) : []
       : bordas.map(([a, b]): [Ponto, Ponto] => [ponto(a), ponto(b)]);
     partes[parte] = { sai, tampa: tampar(contorno, plano.normal, metro, e.toco ? 0.16 * metro : 0) };
   }
@@ -350,7 +358,7 @@ export class Cortavel {
   /** Centro e direção, no mundo, da ferida que ficou no corpo. */
   toco(parte: Parte): { lugar: Vector3; sentido: Vector3 } | null {
     const e = this.emendas[parte];
-    const [de, ate] = [e && this.raiz.getObjectByName(e.osso), e && this.raiz.getObjectByName(e.seguinte)];
+    const [de, ate] = [e && this.raiz.getObjectByName(e.desde ?? e.osso), e && this.raiz.getObjectByName(e.seguinte)];
     if (!e || !de || !ate) return null;
     const [a, b] = [de.getWorldPosition(new Vector3()), ate.getWorldPosition(new Vector3())];
     return { lugar: a.clone().lerp(b, e.fracao), sentido: b.sub(a).normalize() };
@@ -407,7 +415,7 @@ export class Cortavel {
     const procurar = (o: Object3D) => {
       for (const f of o.children) {
         if ((f as Bone).isBone) procurar(f);
-        else soltos.push(f);
+        else if (!f.userData.solta) soltos.push(f);
       }
     };
     procurar(osso);

@@ -3,29 +3,26 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { type AreaLivre, encaixar, subirImagem } from '../cena/enquadramento';
 import { afinarTexturas } from '../cena/modelos';
 import type { Cor } from '../regras/regras';
-import { Acabamento } from './acabamento';
 import { moldeSemArmas } from './armadura';
 import type { Aura } from './aura';
 import type { Lutador } from './boneco';
-import { Cortavel, DE_ARMADURA, DE_CORPO, type Parte } from './corte';
+import { DE_ARMADURA, DE_CORPO, DE_CRUZADO } from './corte';
 import { Cruzado } from './cruzado';
 import { Duelista } from './duelista';
+import { Ferimentos } from './ferimentos';
 import { ALTURA, Guerreiro } from './guerreiro';
 import { Estouro, Fumaca, Transformacao } from './luzes';
 import { Majestade } from './majestade';
 import type { Nobre } from './nobre';
 import { Particulas } from './particulas';
 import { Pesado } from './pesado';
-import { v } from './boneco';
 import { criarTrilha, GUARDA_DUPLA, GUARDA_PESADA, GUARDA_REAL, MONTADO } from './pose';
 import type { Preferencias } from './preferencias';
-import { Queda } from './queda';
 import { Rachadura } from './rachadura';
 import { Rastro } from './rastro';
 import { Realeza } from './realeza';
 import { Religioso } from './religioso';
-import type { Acontecimento, Decepada, Papel, Roteiro } from './roteiro';
-import { Sangue } from './sangue';
+import type { Acontecimento, Papel, Roteiro } from './roteiro';
 import { Soberano } from './soberano';
 import type { Gravacao, Som } from './som';
 
@@ -34,10 +31,11 @@ const ESCALA = 1.2 / ALTURA;
 const FOV_DO_DUELO = 40;
 const APROXIMAR = 0.42;
 const AFASTAR = 0.45;
+/** Quanto a arma se atrasa, presa no corpo, logo depois do golpe final. */
+const PRESA = 0.1;
 const DURACAO_DO_CLARAO = 0.1;
 const POEIRA = '#7d674c';
 const FUMACA = '#a0968a';
-const NEVOA_DE_SANGUE = '#5e0808';
 /** Com quanta antecedência os sons são agendados, para caírem no instante do golpe. */
 const ANTECEDENCIA = 0.15;
 /** Velocidade da cena logo depois do golpe final. */
@@ -52,7 +50,7 @@ const suave = (t: number) => t * t * (3 - 2 * t);
 const trecho = (t: number, de: number, ate: number) => MathUtils.clamp((t - de) / (ate - de), 0, 1);
 
 const gravacaoDe = (a: Acontecimento): Gravacao | null =>
-  a.tipo === 'choque' ? a.som : a.tipo === 'golpe' ? (a.som ?? 'corte') : a.tipo === 'jorro' ? (a.som ?? null) : a.tipo;
+  a.tipo === 'choque' ? a.som : a.tipo === 'golpe' ? (a.som ?? 'corte') : a.tipo === 'jorro' ? (a.som ?? null) : a.tipo === 'arrasto' ? 'deslizar' : a.tipo;
 
 export interface Vista {
   posicao: Vector3;
@@ -99,14 +97,9 @@ export class Palco {
   private readonly rastros: Record<Cor, Rastro> = { brancas: new Rastro('#8fc4ff'), pretas: new Rastro('#ff8a70') };
   /** Efeitos que são só da rainha ou só do rei. */
   private readonly auras = new Map<Lutador, Aura>();
-  private readonly acabamentos = new Map<Lutador, Acabamento>();
-  private readonly cortaveis = new Map<Lutador, Cortavel>();
-  private readonly laminas = new Map<Lutador, Vector3[]>();
-  private readonly sangue = new Sangue();
-  /** O que já foi cortado nesta cena. */
-  private caindo: { em: number; parte: Parte; queda: Queda; batidas: Queda['batidas'][number][]; origem: Vector3; ferida: Vector3; sentido: Vector3 }[] = [];
   private readonly rachadura = new Rachadura();
   private readonly estouro = new Estouro();
+  private readonly ferimentos: Ferimentos;
   private readonly passagens = [new Transformacao(), new Transformacao()] as const;
   private readonly luz = new PointLight('#ffb066', 0, 5, 1.6);
   private readonly neblina = new Fog('#140d09', SEM_NEBLINA, SEM_NEBLINA + 1);
@@ -151,16 +144,11 @@ export class Palco {
         this.fumaca.soltar(lugar, 2, 0.3, POEIRA, 0.4, 0.6);
       };
     }
+    this.ferimentos = new Ferimentos(this.particulas, this.fumaca, this.estouro, this.som);
     for (const cor of ['brancas', 'pretas'] as const) {
-      // Antes do acabamento, que veste também as tampas dos cortes.
-      for (const l of [this.guerreiros, this.pesados, this.religiosos]) this.cortaveis.set(l[cor], new Cortavel(l[cor].raiz, DE_ARMADURA));
-      for (const l of [this.duelistas, this.soberanos]) this.cortaveis.set(l[cor], new Cortavel(l[cor].raiz, DE_CORPO));
-      for (const l of [this.guerreiros, this.cruzados, this.pesados, this.religiosos, this.duelistas, this.soberanos]) {
-        const lutador: Lutador = l[cor];
-        this.acabamentos.set(lutador, new Acabamento(lutador.raiz, cor, lutador.peito()));
-        // Ainda na postura original: é nela que as manchas são marcadas.
-        this.laminas.set(lutador, [lutador.pontoDaArma(0.65), ...(lutador.pontoDaOutraArma ? [lutador.pontoDaOutraArma(0.65)] : [])]);
-      }
+      for (const l of [this.guerreiros, this.pesados, this.religiosos]) this.ferimentos.preparar(l[cor], cor, DE_ARMADURA);
+      for (const l of [this.duelistas, this.soberanos]) this.ferimentos.preparar(l[cor], cor, DE_CORPO);
+      this.ferimentos.preparar(this.cruzados[cor], cor, DE_CRUZADO);
     }
     // Luz e neblina ficam sempre na cena: ligá-las só no duelo obrigaria a refazer todos os materiais.
     this.cena.add(this.luz);
@@ -197,13 +185,11 @@ export class Palco {
     for (const l of lutadores) l.raiz.scale.setScalar(0.001);
     // Escondido sob o tabuleiro: só precisa ser compilado.
     for (const [l, a] of this.auras) a.avancar(0.02, 0.06, l as Nobre, this.camera.quaternion);
-    for (const c of this.cortaveis.values()) c.aquecer(true);
-    this.sangue.cortar({ de: new Vector3(0, -1, 0), ate: new Vector3(0.001, -1, 0), sentido: new Vector3(0, 0, 0.001), forca: 0.001 });
+    this.ferimentos.aquecer(true);
     this.cena.add(...elenco);
     this.desenhar();
     this.cena.remove(...elenco);
-    this.sangue.limpar();
-    for (const c of this.cortaveis.values()) c.aquecer(false);
+    this.ferimentos.aquecer(false);
     for (const l of lutadores) l.corpo();
     this.fumaca.limpar();
     this.estouro.limpar();
@@ -218,7 +204,7 @@ export class Palco {
     return [
       this.arena,
       this.particulas.grupo,
-      this.sangue.grupo,
+      this.ferimentos.grupo,
       this.fumaca.grupo,
       this.estouro.sprite,
       this.rastros.brancas.malha,
@@ -268,7 +254,7 @@ export class Palco {
     this.cena.add(...elenco);
     this.particulas.limpar();
     this.fumaca.limpar();
-    for (const l of [atacante, vitima]) this.acabamentos.get(l)?.limpar();
+    this.ferimentos.comecar(atacante, vitima, roteiro.atacante.quem, preferencias.violencia);
 
     try {
       let t = inicio;
@@ -279,11 +265,16 @@ export class Palco {
       let pousou = false;
       let entraram = false;
       let deitou = false;
+      let giroDoGolpe = 0;
+      let arrastaAte = -1;
       const fila = roteiro.acontecimentos.filter((a) => a.em >= inicio);
       const decepadas = (roteiro.decepadas ?? []).filter((d) => d.em >= inicio);
       const sons = roteiro.acontecimentos.filter((a) => a.em >= inicio);
       const total = roteiro.duracao;
-      const golpeFinal = roteiro.acontecimentos.find((a) => a.tipo === 'golpe')?.em ?? total;
+      const golpe = roteiro.acontecimentos.find((a) => a.tipo === 'golpe');
+      const golpeFinal = golpe?.em ?? total;
+      const afunda = golpe?.tipo === 'golpe' && golpe.afunda;
+      const montados = [roteiro.atacante, roteiro.vitima].map((p) => p.quem === 'cruzado');
 
       const derrota = roteiro.acontecimentos.find((a) => a.tipo === 'queda' && !a.quem && a.em > golpeFinal)?.em ?? golpeFinal + 0.5;
       let derrotado = false;
@@ -330,9 +321,12 @@ export class Palco {
         // As poses são calculadas do lado certo e só depois espelhadas.
         this.arena.scale.x = 1;
         this.arena.updateMatrixWorld(true);
-        posarAtacante(t);
+        // A arma fica presa um instante no corpo, e o corpo gira a partir do lugar atingido.
+        posarAtacante(roteiro.decepadas || montados[0] ? t : t - PRESA * suave(trecho(t, golpeFinal, golpeFinal + 0.14)) * (1 - suave(trecho(t, golpeFinal + 0.14, golpeFinal + 0.5))));
+        vitima.raiz.rotation.y = Math.PI + (montados[1] ? 0 : giroDoGolpe * trecho(t, golpeFinal, golpeFinal + 0.07) * (1 - suave(trecho(t, golpeFinal + 0.07, golpeFinal + 0.42))));
         posarVitima(t);
-        this.moverDecepadas(vitima, t);
+        if (afunda) vitima.afundar(suave(trecho(t, golpeFinal - 0.01, golpeFinal + 0.05)));
+        this.ferimentos.mover(t);
         this.arena.scale.x = espelho;
         this.arena.updateMatrixWorld(true);
 
@@ -345,7 +339,12 @@ export class Palco {
 
         while (fila[0] && fila[0].em <= t) {
           const a = fila.shift()!;
-          this.acontecer(a, atacante, vitima, eixo, !!roteiro.decepadas);
+          const ferida = this.acontecer(a, atacante, vitima, eixo, t);
+          if (ferida && a.tipo === 'golpe' && !roteiro.decepadas) {
+            const lado = ferida.clone().sub(vitima.peito()).dot(new Vector3(eixo.z, 0, -eixo.x));
+            giroDoGolpe = espelho * MathUtils.clamp(lado * 4, -0.2, 0.2);
+          }
+          if (a.tipo === 'arrasto') arrastaAte = a.ate;
           if (a.tipo === 'choque') tremor = Math.max(tremor, a.som === 'espada' ? 0.45 : a.som === 'martelo' ? 0.9 : 0.65);
           if (a.tipo === 'casco') tremor = Math.max(tremor, 0.22);
           if (a.tipo === 'queda') tremor = Math.max(tremor, 0.4 * (a.peso ?? 1));
@@ -361,12 +360,12 @@ export class Palco {
         }
         while (decepadas[0] && decepadas[0].em <= t) {
           const d = decepadas.shift()!;
-          this.decepar(vitima, d, t);
+          this.ferimentos.decepar(d, t);
           tremor = Math.max(tremor, 0.8);
           pausa = Math.max(pausa, d.pausa ?? 0);
         }
-        this.sangrarFeridas(vitima, t, ritmo);
-        this.sangue.avancar(ritmo);
+        if (t < arrastaAte) this.ferimentos.arrastar();
+        this.ferimentos.avancar(t, ritmo);
         if (t >= derrota) derrotar();
         this.particulas.avancar(ritmo);
         this.fumaca.avancar(ritmo);
@@ -376,7 +375,7 @@ export class Palco {
           if (aura) {
             if (!entraram) aura.entrar(l.peito());
             aura.avancar(ritmo, dt, l as Nobre, this.camera.quaternion);
-          } else if (this.cortaveis.get(l)?.tem('bracoD')) this.rastros[cor].limpar();
+          } else if (this.ferimentos.semArma(l)) this.rastros[cor].limpar();
           else this.rastros[cor].avancar(ritmo, l.pontoDaArma(0.6), l.pontoDaArma(1));
         }
         entraram = true;
@@ -411,9 +410,8 @@ export class Palco {
     } finally {
       this.clarear(null);
       this.cena.remove(...elenco);
-      this.caindo = [];
-      for (const l of [atacante, vitima]) this.cortaveis.get(l)?.refazer();
-      this.sangue.limpar();
+      this.ferimentos.limpar();
+      vitima.afundar(0);
       if (this.pulado) this.som.parar();
       this.particulas.limpar();
       this.fumaca.limpar();
@@ -432,72 +430,6 @@ export class Palco {
       }
       c.atacante.position.copy(c.destino);
       c.deitar?.();
-    }
-  }
-
-  /** O sangue fica em quem bateu: no peito e nas lâminas. */
-  private sujar(l: Lutador): void {
-    this.acabamentos.get(l)?.abrir(0.3);
-    for (const lugar of this.laminas.get(l) ?? []) this.acabamentos.get(l)?.abrir(0.34, lugar);
-  }
-
-  /** Tira uma parte de quem perde: ela sai voando, e a ferida abre em folha, fios e gotas. */
-  private decepar(vitima: Lutador, d: Decepada, t: number): void {
-    const corpo = this.cortaveis.get(vitima);
-    if (!corpo || corpo.tem(d.parte)) return;
-    const { grupo, apoios, ferida } = corpo.cortar(d.parte);
-    const queda = new Queda(apoios, { lugar: grupo.position, impulso: v(d.impulso), rodopio: v(d.rodopio) });
-    // A ferida que fica no corpo aponta ao contrário da que sai.
-    const lugar = grupo.position.clone().add(ferida.lugar);
-    this.caindo.push({ em: t, parte: d.parte, queda, batidas: [...queda.batidas], origem: grupo.position.clone(), ferida: ferida.lugar, sentido: ferida.sentido });
-    this.acabamentos.get(vitima)?.abrir(d.parte === 'cabeca' ? 0.42 : 0.2, corpo.emPe[d.parte]);
-    const noMundo = vitima.raiz.localToWorld(lugar.clone());
-    const giro = (x: Vector3) => vitima.raiz.localToWorld(x.clone().add(lugar)).sub(noMundo).normalize();
-    const fio = giro(v(d.fio).normalize());
-    const fora = giro(ferida.sentido.clone().negate());
-    const grande = d.parte === 'cabeca' ? 1 : 0.75;
-    // A folha se abre no plano do corte, ao longo da ferida.
-    const atraves = fio.clone().cross(fora).normalize().multiplyScalar(0.065 * grande);
-    this.sangue.cortar({ de: noMundo.clone().sub(atraves), ate: noMundo.clone().add(atraves), sentido: fio.clone().addScaledVector(fora, 0.55).normalize(), forca: 3.1 * grande, leque: 0.4 });
-    this.particulas.desfiar(noMundo, fio, Math.round(16 * grande), 1.9);
-    this.particulas.sangrar(noMundo, fio, Math.round(55 * grande));
-    this.particulas.faiscar(noMundo, fio, 26);
-    this.fumaca.soltar(noMundo, 3, 0.35, NEVOA_DE_SANGUE, 0.2, 0.7);
-  }
-
-  private moverDecepadas(vitima: Lutador, t: number): void {
-    const corpo = this.cortaveis.get(vitima);
-    for (const c of this.caindo) {
-      const { grupo } = corpo!.pedaco(c.parte)!;
-      const { lugar, giro } = c.queda.em(t - c.em);
-      grupo.position.copy(lugar);
-      grupo.quaternion.copy(giro);
-      grupo.updateMatrixWorld(true);
-      while (c.batidas[0] && c.batidas[0].em <= t - c.em) {
-        const { forca } = c.batidas.shift()!;
-        const chao = vitima.raiz.localToWorld(lugar.clone().setY(0));
-        this.som.tocar(forca > 2 ? 'armadura' : 'tinir');
-        this.particulas.faiscar(chao.clone().setY(0.02), new Vector3(0, 0.6, 0), Math.round(5 * forca));
-        this.fumaca.soltar(chao, 2, 0.25, POEIRA, 0.35, 0.6);
-        if (c.batidas.length === 0) this.particulas.empocar(chao, 0.13);
-      }
-    }
-  }
-
-  /** O que foi cortado continua sangrando em pulsos, dos dois lados, até secar. */
-  private sangrarFeridas(vitima: Lutador, t: number, dt: number): void {
-    const corpo = this.cortaveis.get(vitima);
-    for (const c of this.caindo) {
-      const idade = t - c.em;
-      const forca = Math.exp(-idade * 1.5) * (0.55 + 0.45 * Math.sin(idade * 15) ** 2);
-      if (forca < 0.06) continue;
-      const quantas = (n: number) => Math.floor(n * dt + Math.random());
-      const toco = corpo!.toco(c.parte);
-      if (toco) this.particulas.esguichar(toco.lugar, toco.sentido, quantas((c.parte === 'cabeca' ? 190 : 95) * forca), (c.parte === 'cabeca' ? 2 : 1.5) * forca);
-      if (idade > 0.7) continue;
-      const { grupo } = corpo!.pedaco(c.parte)!;
-      const de = grupo.localToWorld(c.ferida.clone());
-      this.particulas.esguichar(de, grupo.localToWorld(c.ferida.clone().add(c.sentido)).sub(de).normalize(), quantas(40 * forca), forca);
     }
   }
 
@@ -528,7 +460,7 @@ export class Palco {
     return [guerreiro, (t) => guerreiro.posar(trilha(t))];
   }
 
-  private acontecer(a: Acontecimento, atacante: Lutador, vitima: Lutador, eixo: Vector3, decepa: boolean): void {
+  private acontecer(a: Acontecimento, atacante: Lutador, vitima: Lutador, eixo: Vector3, t: number): Vector3 | null {
     const outro = 'quem' in a && a.quem === 'vitima' ? atacante : vitima;
     const autor = outro === vitima ? atacante : vitima;
     const sentido = eixo.clone().multiplyScalar(autor === atacante ? 1 : -1);
@@ -544,38 +476,16 @@ export class Palco {
         break;
       }
       case 'golpe': {
-        if (decepa) {
-          // O sangue da finalização sai do corte, não do peito; aqui só o contato do aço.
-          const lugar = this.cortaveis.get(vitima)?.toco('cabeca')?.lugar ?? vitima.peito();
-          this.particulas.faiscar(lugar, eixo, 22);
-          this.estouro.estourar(lugar, 0.22, '#ffd9b0');
-          this.auras.get(atacante)?.vencer(lugar, eixo, true);
-          this.auras.get(vitima)?.morrer(lugar, eixo);
-          this.sujar(atacante);
-          break;
-        }
-        const peito = vitima.peito();
-        this.particulas.sangrar(peito.clone().addScaledVector(eixo, -0.08), eixo);
-        this.particulas.faiscar(peito, eixo, 30);
-        this.estouro.estourar(peito, 0.6, '#ffd9b0');
-        this.fumaca.soltar(peito, 6, 0.5, NEVOA_DE_SANGUE, 0.32, 0.9);
-        this.acabamentos.get(vitima)?.abrir(1);
-        this.sujar(atacante);
-        this.auras.get(atacante)?.vencer(peito, eixo);
-        const caindo = this.auras.get(vitima);
-        if (caindo) {
-          caindo.morrer(peito, eixo);
-          this.estouro.estourar(peito, 1.2, '#ffd9b0');
-        }
-        break;
+        // Quem perdeu algo sangra pelo corte; aqui é só o contato do aço.
+        const cortado = this.ferimentos.tem('cabeca') || this.ferimentos.tem('bracoD');
+        const lugar = !cortado || a.ferida ? this.ferimentos.ferir(eixo, t, a.ferida) : this.ferimentos.encostar(eixo);
+        this.auras.get(atacante)?.vencer(lugar, eixo, cortado || !!a.ferida);
+        this.auras.get(vitima)?.morrer(lugar, eixo);
+        return lugar;
       }
-      case 'jorro': {
-        const peito = vitima.peito();
-        this.particulas.sangrar(peito, eixo.clone().multiplyScalar(0.7).setY(0.35), a.quantas);
-        this.estouro.estourar(peito, 0.5, '#ff5a3c');
-        this.fumaca.soltar(peito, 5, 0.6, NEVOA_DE_SANGUE, 0.4, 1);
+      case 'jorro':
+        this.ferimentos.jorrar(eixo, a.quantas, t);
         break;
-      }
       case 'queda': {
         const peso = a.peso ?? 1;
         const chao = (a.quem ? autor : vitima).peito().setY(0.06);
@@ -585,7 +495,7 @@ export class Palco {
         const caido = a.quem ? undefined : this.auras.get(vitima);
         caido?.tombar(chao);
         // Só o corpo inteiro no chão forma poça; joelhos, não.
-        if (!a.quem && peso >= 1) this.particulas.empocar(chao, caido || decepa ? 0.52 : 0.4);
+        if (!a.quem && peso >= 1) this.particulas.empocar(chao, caido || this.ferimentos.tem('cabeca') ? 0.52 : 0.42);
         break;
       }
       case 'casco': {
@@ -598,6 +508,7 @@ export class Palco {
         for (const l of [atacante, vitima]) this.fumaca.soltar(l.peito().setY(0.03), 1, 0.25, POEIRA, 0.35, 0.7);
         break;
     }
+    return null;
   }
 
   /**

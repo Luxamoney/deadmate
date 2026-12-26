@@ -2,7 +2,7 @@ import type { Tipo } from '../regras/regras';
 import type { Parte } from './corte';
 import type { Pose, PoseDupla, PoseMontada, PosePesada, PoseReal, Quadro, V3 } from './pose';
 import type { Solta } from './solta';
-import { damaDecepaTorre } from './finalizacoes/damaDecepaTorre';
+import { montarFinalizacao } from './finalizacoes/montar';
 import { MATES } from './roteiros/mates';
 import { reiContraBispo } from './roteiros/reiContraBispo';
 import { reiContraCavalo } from './roteiros/reiContraCavalo';
@@ -40,7 +40,9 @@ type Lado = 'atacante' | 'vitima';
 export type Acontecimento =
   /** Arma contra arma, escudo ou armadura. Sem `ponto`, o contato é onde o outro se defende. */
   | { em: number; tipo: 'choque'; quem: Lado; ponto?: number; mao?: 'esquerda'; som: 'espada' | 'escudo' | 'armadura' | 'machado' | 'martelo' | 'maca' }
-  | { em: number; tipo: 'golpe'; pausa: number; som?: 'corte' | 'esmagar' }
+  | { em: number; tipo: 'golpe'; pausa: number; som?: 'corte' | 'esmagar'; /** Nas finalizações que não cortam o pescoço, onde a arma entra. */ ferida?: 'cabeca' | 'peito'; /** A cabeça é enterrada nos ombros. */ afunda?: true }
+  /** Quem perde é arrastado e deixa um rastro de sangue. */
+  | { em: number; tipo: 'arrasto'; ate: number }
   /** Algo pesado bate no chão. */
   | { em: number; tipo: 'queda'; quem?: Lado; peso?: number; /** Trinca o tabuleiro. */ racha?: true }
   /** Mais sangue de quem perde, depois do golpe final. `pausa` segura a cena de novo. */
@@ -59,6 +61,8 @@ export interface Decepada {
   /** Direção da lâmina ao passar, no mesmo espaço. */
   fio: V3;
   pausa?: number;
+  /** Arrancada por maça ou martelo: menos lâmina de sangue, mais faísca e respingo. */
+  esmaga?: boolean;
 }
 
 /** A câmera chega perto de um ponto de quem perde e volta. */
@@ -136,13 +140,16 @@ export function roteiroPara(atacante: Tipo, vitima: Tipo): Roteiro | null {
   return ROTEIROS[`${atacante}-${vitima}`] ?? null;
 }
 
-const FINALIZACOES: Partial<Record<`${Tipo}-${Tipo}`, Roteiro>> = {
-  'dama-torre': damaDecepaTorre,
-};
+const prontas = new Map<string, Roteiro>();
 
 /** A versão com corte de cabeça e braços, para os lances que merecem. */
-export function finalizacaoPara(atacante: Tipo, vitima: Tipo): Roteiro | null {
-  return FINALIZACOES[`${atacante}-${vitima}`] ?? null;
+export function finalizacaoPara(atacante: Tipo, vitima: Tipo, dePassagem = false): Roteiro | null {
+  const chave = `${atacante}-${vitima}-${dePassagem}`;
+  const base = roteiroPara(atacante, vitima);
+  if (!base) return null;
+  const pronta = prontas.get(chave) ?? montarFinalizacao(base, atacante, vitima, dePassagem);
+  prontas.set(chave, pronta);
+  return pronta;
 }
 
 /** A cena final: quem dá o xeque-mate derruba o rei. */

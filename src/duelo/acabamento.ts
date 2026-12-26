@@ -75,7 +75,8 @@ export function caprichar(sim: boolean): void {
 
 const VERTICE = `varying vec3 vNoCorpo;
 varying vec3 vNormalNoCorpo;
-uniform mat4 paraCorpo;`;
+uniform mat4 paraCorpo;
+uniform vec4 amassado;`;
 
 const FRAGMENTO = `varying vec3 vNoCorpo;
 varying vec3 vNormalNoCorpo;
@@ -153,7 +154,7 @@ const USO = `if (capricho > 0.5) {
 type Feridas = { value: Vector4[] };
 
 /** Soma detalhe, contorno e ferimentos a um material, sem perder o que ele já fazia. */
-function acabar(material: MeshStandardMaterial, paraCorpo: Matrix4, cor: Cor, feridas: Feridas): void {
+function acabar(material: MeshStandardMaterial, paraCorpo: Matrix4, cor: Cor, feridas: Feridas, amassado: { value: Vector4 }): void {
   const antes = material.onBeforeCompile;
   const velho = material.userData[VELHO] === true;
   const pano = (material.userData[PANO] as string | undefined) ?? '0.0';
@@ -162,6 +163,7 @@ function acabar(material: MeshStandardMaterial, paraCorpo: Matrix4, cor: Cor, fe
     fina: { value: texturaFina() },
     contorno: { value: new Color(CONTORNO[cor]).multiplyScalar(0.3) },
     feridas,
+    amassado,
     capricho,
   };
   material.onBeforeCompile = (shader, renderer) => {
@@ -171,7 +173,7 @@ function acabar(material: MeshStandardMaterial, paraCorpo: Matrix4, cor: Cor, fe
     Object.assign(shader.uniforms, uniformes);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERTICE}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNoCorpo = (paraCorpo * vec4(position, 1.0)).xyz;\nvNormalNoCorpo = mat3(paraCorpo) * normal;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNoCorpo = (paraCorpo * vec4(position, 1.0)).xyz;\nvNormalNoCorpo = mat3(paraCorpo) * normal;\nif (amassado.w > 0.0) { vec3 fundo = vNoCorpo - amassado.xyz; transformed -= normal * (amassado.w * exp(-dot(fundo, fundo) / 0.006) / length(paraCorpo[0].xyz)); }');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <metalnessmap_fragment>', SANGUE.replace('PANO', pano).replace('if (feridas', `${velho ? USO : ''}\nif (feridas`))
       .replace('#include <normal_fragment_maps>', DETALHE)
@@ -195,6 +197,9 @@ function matrizDoCorpo(malha: Mesh, raiz: Matrix4): Matrix4 {
 export class Acabamento {
   private readonly feridas: Feridas = { value: [new Vector4(), new Vector4(), new Vector4()] };
 
+  /** Lugar e fundura, em metros, da marca de maça ou martelo. */
+  private readonly amassado = { value: new Vector4() };
+
   /** Chamar com o guerreiro ainda na postura original. */
   constructor(raiz: Object3D, cor: Cor, private readonly peito: Vector3) {
     raiz.updateMatrixWorld(true);
@@ -203,7 +208,7 @@ export class Acabamento {
       const material = o.material.clone();
       // `clone` não leva o que foi somado ao shader.
       material.onBeforeCompile = o.material.onBeforeCompile;
-      acabar(material, matrizDoCorpo(o, raiz.matrixWorld), cor, this.feridas);
+      acabar(material, matrizDoCorpo(o, raiz.matrixWorld), cor, this.feridas, this.amassado);
       o.material = material;
     });
   }
@@ -216,7 +221,13 @@ export class Acabamento {
     vaga.set(onde.x, onde.y, onde.z, Math.max(tamanho, vaga.x === onde.x ? vaga.w : 0));
   }
 
+  /** O metal afunda onde a arma pesada bateu. */
+  amassar(onde: Vector3): void {
+    this.amassado.value.set(onde.x, onde.y, onde.z, 0.05);
+  }
+
   limpar(): void {
+    this.amassado.value.w = 0;
     for (const f of this.feridas.value) f.w = 0;
   }
 }

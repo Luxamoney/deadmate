@@ -1,5 +1,5 @@
 import { criarFaixa } from './faixa';
-import { NIVEIS, type Preferencias, TAMANHO_DO_APELIDO } from '../duelo/preferencias';
+import { NIVEIS, type Preferencias, TAMANHO_DO_APELIDO, VIOLENCIAS } from '../duelo/preferencias';
 import { lerCodigo } from '../online/codigo';
 import { escreverTempo } from '../online/relogio';
 import type { DueloVisto, Espera } from '../online/saguao';
@@ -522,6 +522,9 @@ export class Interface {
       duelos.add(new Option(nome, valor, false, this.preferencias.duelos === valor));
     }
     duelos.addEventListener('change', () => this.mudar({ duelos: duelos.value as Preferencias['duelos'] }));
+    const violencia = criar('select', '');
+    for (const [valor, nome] of VIOLENCIAS) violencia.add(new Option(nome, valor, false, this.preferencias.violencia === valor));
+    violencia.addEventListener('change', () => this.mudar({ violencia: violencia.value as Preferencias['violencia'] }));
     const chave = (nome: string, qual: 'som' | 'clarao') => {
       const caixa = criar('input', '');
       caixa.type = 'checkbox';
@@ -533,6 +536,7 @@ export class Interface {
       'opcoes',
       criar('h2', '', 'Opções'),
       criar('label', 'opcao-linha', 'Duelos', duelos),
+      criar('label', 'opcao-linha', 'Violência', violencia),
       chave('Som', 'som'),
       chave('Clarão no golpe final', 'clarao'),
       this.botao('Pronto', () => this.fecharFim(), 'principal'),

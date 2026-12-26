@@ -41,6 +41,8 @@ export interface Lutador {
   pontoDaArma(fracao: number): Vector3;
   /** Pontos, no mundo, que envolvem o corpo, a roupa e as armas. */
   corpo(): Vector3[];
+  /** Enterra a cabeça nos ombros, de 0 a 1. */
+  afundar(quanto: number): void;
   /** Onde o golpe final acerta. */
   peito(): Vector3;
   /** Onde este lutador apara os golpes. */
@@ -49,12 +51,20 @@ export interface Lutador {
   pontoDaOutraArma?(fracao: number): Vector3;
 }
 
+/** Um lugar do tronco que acompanha o corpo. */
+export interface Marca {
+  /** O mesmo lugar na postura original. */
+  emPe: Vector3;
+  agora(): Vector3;
+}
+
 /** Modelo com ossos, posado por rotações medidas a partir da postura original do arquivo. */
 export class Boneco {
   readonly raiz = new Group();
   /** O corpo dentro da raiz. O palco move a raiz; quem dá cambalhotas gira o eixo. */
   protected readonly eixo = new Group();
   private readonly ossos = new Map<string, Osso>();
+  private cabecaInteira: { lugar: Vector3; escala: Vector3 } | null = null;
 
   constructor(molde: Object3D, vestir: (material: MeshStandardMaterial) => void) {
     const corpo = clone(molde);
@@ -85,6 +95,39 @@ export class Boneco {
   /** Pontos, no mundo, que envolvem o corpo, a roupa e as armas. */
   corpo(): Vector3[] {
     return contorno(this.raiz);
+  }
+
+  /** Achata a cabeça e a enterra nos ombros. `quanto` vai de 0 a 1, e com 0 ela volta ao normal. */
+  afundar(quanto: number): void {
+    if (!quanto && !this.cabecaInteira) return;
+    const { no } = this.cabeca();
+    this.cabecaInteira ??= { lugar: no.position.clone(), escala: no.scale.clone() };
+    no.position.copy(this.cabecaInteira.lugar).multiplyScalar(1 - 0.95 * quanto);
+    no.scale.copy(this.cabecaInteira.escala).multiplyScalar(1 - 0.06 * quanto);
+    no.updateWorldMatrix(false, true);
+  }
+
+  private cabeca(): Osso {
+    return this.ossos.get('elmo') ?? this.osso('head');
+  }
+
+  /** O meio do elmo. */
+  lugarDaCabeca(): Vector3 {
+    const { no } = this.cabeca();
+    const pai = no.parent!.getWorldPosition(new Vector3());
+    const base = no.getWorldPosition(new Vector3());
+    return base.clone().addScaledVector(base.clone().sub(pai).normalize(), 0.08);
+  }
+
+  /** Prende um lugar do mundo ao tronco. */
+  marcar(lugar: Vector3): Marca {
+    const nome = this.ossos.has('tronco') ? 'tronco' : 'spine_03';
+    const o = this.osso(nome);
+    const local = o.no.worldToLocal(lugar.clone());
+    return {
+      emPe: local.clone().multiplyScalar(o.escala).applyQuaternion(o.giro).add(o.lugar),
+      agora: () => o.no.localToWorld(local.clone()),
+    };
   }
 
   lugarDoOsso(nome: string): Vector3 {
