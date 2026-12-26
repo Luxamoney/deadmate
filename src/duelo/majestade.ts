@@ -211,7 +211,12 @@ export class Majestade implements Aura {
   }
 
   /** O golpe final dele: um corte só, enorme, e uma espada de luz do tamanho de uma torre se crava atrás do derrotado. */
-  vencer(peito: Vector3, eixo: Vector3): void {
+  vencer(peito: Vector3, eixo: Vector3, contido = false): void {
+    if (contido) {
+      this.selo.abrir(peito.clone().addScaledVector(eixo, 0.1), 1.5);
+      this.brasas.soltar(peito, eixo, 40, 2, 0.12);
+      return;
+    }
     this.lua(peito, Math.PI * 1.36, 1.35, 0.5);
     this.estrela.brilhar(peito, 0.85, 0.4, 0.3);
     const alvo = peito.clone().addScaledVector(eixo, 0.42);

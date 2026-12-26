@@ -33,8 +33,11 @@ export class Saia {
   private ultimo = Infinity;
   private passoAnterior = PASSO;
 
-  /** `foras` diz para que lado cada pano se abre; sem ele, para longe do eixo. */
-  constructor(originais: Vector3[][], foras?: Vector3[]) {
+  /**
+   * `foras` diz para que lado cada pano se abre; sem ele, para longe do eixo.
+   * Um pano `solto` perde a forma quando o corpo deita, e se espalha pelo chão.
+   */
+  constructor(originais: Vector3[][], foras?: Vector3[], private readonly solto = false) {
     this.correntes = originais.map((original, k) => ({
       original,
       comprimento: original.slice(1).map((p, i) => p.distanceTo(original[i]!)),
@@ -59,8 +62,12 @@ export class Saia {
     const reto = new Quaternion().setFromUnitVectors(alto, ACIMA);
     const forma = new Quaternion().slerp(reto, 0.8 * MathUtils.smoothstep(alto.y, 0.15, 0.8)).multiply(giro);
 
+    const largado = this.solto ? 1 - MathUtils.smoothstep(alto.y, 0.2, 0.7) : 0;
+    const peso = PESO * (1 + 2 * largado);
+
     for (const c of this.correntes) {
       const fora = c.fora.clone().applyQuaternion(giro);
+      fora.y *= 1 - largado;
       const topo = c.original[0]!.clone().applyQuaternion(giro).add(lugar);
       const alvos = c.original.map((p) => p.clone().sub(c.original[0]!).applyQuaternion(forma).add(topo));
       if (recomecar) c.agora.forEach((p, i) => (p.copy(alvos[i]!), c.antes[i]!.copy(p)));
@@ -71,8 +78,8 @@ export class Saia {
           const p = c.agora[i]!;
           const embalo = p.clone().sub(c.antes[i]!).multiplyScalar(recomecar ? 0 : EMBALO ** ritmo * (n ? 1 : freio));
           c.antes[i]!.copy(p);
-          p.add(embalo).lerp(alvos[i]!, 1 - (1 - FIRMEZA[i - 1]!) ** ritmo);
-          p.y -= PESO * dt * dt;
+          p.add(embalo).lerp(alvos[i]!, 1 - (1 - FIRMEZA[i - 1]! * (1 - 0.95 * largado)) ** ritmo);
+          p.y -= peso * dt * dt;
           for (let v = 0; v < 2; v++) {
             this.abrir(p, fora, pernas);
             const falta = CHAO - p.y;

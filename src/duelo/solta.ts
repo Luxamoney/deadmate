@@ -85,6 +85,8 @@ export class PecaSolta {
   }
 
   private sair(raiz: Object3D, s: Solta): Voo {
+    // Já no ar, não vai junto com a cabeça ou o braço de onde saiu.
+    this.no.userData.solta = true;
     this.no.updateWorldMatrix(true, false);
     const [de, giro, escala] = [new Vector3(), new Quaternion(), new Vector3()];
     raiz.matrixWorld.clone().invert().multiply(this.no.matrixWorld).decompose(de, giro, escala);
@@ -103,6 +105,7 @@ export class PecaSolta {
 
   private prender(): void {
     this.voo = null;
+    this.no.userData.solta = false;
     this.no.position.copy(this.preso.lugar);
     this.no.quaternion.copy(this.preso.giro);
     this.no.scale.copy(this.preso.escala);

@@ -2,8 +2,14 @@ import type { Nivel } from '../ia/pensar';
 
 export const NIVEIS: [Nivel, string][] = [['facil', 'Fácil'], ['medio', 'Médio'], ['dificil', 'Difícil']];
 
+/** Vale só neste aparelho. Sem mutilação, ninguém perde braço nem cabeça; sem sangue, sobram faíscas e poeira. */
+export type Violencia = 'completa' | 'sem-mutilacao' | 'sem-sangue';
+
+export const VIOLENCIAS: [Violencia, string][] = [['completa', 'Completa'], ['sem-mutilacao', 'Sem mutilação'], ['sem-sangue', 'Sem sangue']];
+
 export interface Preferencias {
   duelos: 'completos' | 'rapidos' | 'desligados';
+  violencia: Violencia;
   som: boolean;
   /** Quadro de impacto em preto e branco no golpe final. */
   clarao: boolean;
@@ -22,11 +28,12 @@ const CHAVE = 'anichess.preferencias';
 
 export function lerPreferencias(): Preferencias {
   const menosMovimento = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const padrao: Preferencias = { duelos: menosMovimento ? 'desligados' : 'completos', som: true, clarao: !menosMovimento, modo: 'computador', apelido: '', adversario: 'facil', lado: 'brancas' };
+  const padrao: Preferencias = { duelos: menosMovimento ? 'desligados' : 'completos', violencia: 'completa', som: true, clarao: !menosMovimento, modo: 'computador', apelido: '', adversario: 'facil', lado: 'brancas' };
   try {
     const salvo = JSON.parse(localStorage.getItem(CHAVE) ?? '{}') as Partial<Preferencias>;
     return {
       duelos: ['completos', 'rapidos', 'desligados'].includes(salvo.duelos ?? '') ? salvo.duelos! : padrao.duelos,
+      violencia: VIOLENCIAS.some(([v]) => v === salvo.violencia) ? salvo.violencia! : padrao.violencia,
       som: typeof salvo.som === 'boolean' ? salvo.som : padrao.som,
       clarao: typeof salvo.clarao === 'boolean' ? salvo.clarao : padrao.clarao,
       modo: salvo.modo === 'online' ? 'online' : padrao.modo,

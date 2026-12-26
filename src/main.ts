@@ -8,6 +8,7 @@ import { type Acoes, Interface, mostrarCarregando, mostrarFalha } from './interf
 import { lerCodigo } from './online/codigo';
 import { salaGuardada } from './online/lembranca';
 import type { Saguao, Tela } from './online/saguao';
+import { CENAS } from './partida/cenas';
 import { Partida } from './partida/partida';
 import { type Cor, outraCor } from './regras/regras';
 import { acompanharVersao } from './versao';
@@ -15,8 +16,9 @@ import { acompanharVersao } from './versao';
 const tela = document.querySelector<HTMLCanvasElement>('#tela')!;
 const raiz = document.querySelector<HTMLElement>('#interface')!;
 
-/** Em desenvolvimento, ?fen=... abre uma posição específica para teste. */
-const fenDeTeste = import.meta.env.DEV ? new URLSearchParams(location.search).get('fen') : null;
+/** ?cena=peao abre uma posição a um lance da finalização; em desenvolvimento, ?fen=... abre qualquer uma. */
+const endereco = new URLSearchParams(location.search);
+const fenDeTeste = CENAS[endereco.get('cena') ?? '']?.fen ?? (import.meta.env.DEV ? endereco.get('fen') : null);
 
 async function iniciar(): Promise<void> {
   mostrarCarregando(raiz);
@@ -147,7 +149,7 @@ async function iniciar(): Promise<void> {
     } else {
       saguao?.aoLance(e.lance);
       cena
-        .animarLance(e.lance, preferencias, (sim) => interfaceDoJogo.duelar(sim), () => interfaceDoJogo.capturar())
+        .animarLance(e.lance, preferencias, (sim) => interfaceDoJogo.duelar(sim), () => interfaceDoJogo.capturar(), e.finaliza)
         .then(() => {
           const mate = partida.mate();
           return mate && cena.derrubarRei(mate.algoz, mate.rei, preferencias, (sim) => interfaceDoJogo.duelar(sim));

@@ -1,7 +1,9 @@
-import type { Tipo } from '../regras/regras';
-import type { Pose, PoseDupla, PoseMontada, PosePesada, PoseReal, Quadro } from './pose';
+import type { Lance, Tipo } from '../regras/regras';
+import type { Parte } from './corte';
+import type { Pose, PoseDupla, PoseMontada, PosePesada, PoseReal, Quadro, V3 } from './pose';
 import type { Solta } from './solta';
-import { MATES } from './roteiros/mates';
+import { comCorte, montarFinalizacao } from './finalizacoes/montar';
+import { MATES, MATES_COMPLETOS } from './roteiros/mates';
 import { reiContraBispo } from './roteiros/reiContraBispo';
 import { reiContraCavalo } from './roteiros/reiContraCavalo';
 import { reiContraDama } from './roteiros/reiContraDama';
@@ -38,13 +40,39 @@ type Lado = 'atacante' | 'vitima';
 export type Acontecimento =
   /** Arma contra arma, escudo ou armadura. Sem `ponto`, o contato é onde o outro se defende. */
   | { em: number; tipo: 'choque'; quem: Lado; ponto?: number; mao?: 'esquerda'; som: 'espada' | 'escudo' | 'armadura' | 'machado' | 'martelo' | 'maca' }
-  | { em: number; tipo: 'golpe'; pausa: number; som?: 'corte' | 'esmagar' }
+  | { em: number; tipo: 'golpe'; pausa: number; som?: 'corte' | 'esmagar'; /** Nas finalizações que não cortam o pescoço, onde a arma entra. */ ferida?: 'cabeca' | 'peito'; /** A cabeça é enterrada nos ombros. */ afunda?: true }
+  /** Quem perde é arrastado e deixa um rastro de sangue. */
+  | { em: number; tipo: 'arrasto'; ate: number }
   /** Algo pesado bate no chão. */
   | { em: number; tipo: 'queda'; quem?: Lado; peso?: number; /** Trinca o tabuleiro. */ racha?: true }
   /** Mais sangue de quem perde, depois do golpe final. `pausa` segura a cena de novo. */
   | { em: number; tipo: 'jorro'; quantas: number; som?: 'corte' | 'esmagar'; pausa?: number }
   | { em: number; tipo: 'casco'; quem: Lado }
   | { em: number; tipo: 'vento' | 'passo' | 'relincho' };
+
+/** Parte que se separa de quem perde. */
+export interface Decepada {
+  em: number;
+  parte: Parte;
+  /** Empurrão ao sair, em metros por segundo, no espaço de quem perde: frente dele em +z, esquerda em +x. */
+  impulso: V3;
+  /** Giro ao sair, em radianos por segundo. */
+  rodopio: V3;
+  /** Direção da lâmina ao passar, no mesmo espaço. */
+  fio: V3;
+  pausa?: number;
+  /** Arrancada por maça ou martelo: menos lâmina de sangue, mais faísca e respingo. */
+  esmaga?: boolean;
+}
+
+/** A câmera chega perto de um ponto de quem perde e volta. */
+export interface Close {
+  em: number;
+  ate: number;
+  /** Quanto se aproxima: 0,3 é um terço da distância. */
+  perto: number;
+  onde: 'cabeca' | 'peito';
+}
 
 export type Papel =
   | { quem: 'guerreiro' | 'religioso'; quadros: readonly Quadro<Pose>[] }
@@ -69,6 +97,9 @@ export interface Roteiro {
   atacante: Papel;
   vitima: Papel;
   acontecimentos: readonly Acontecimento[];
+  /** Só nas finalizações: o que é cortado de quem perde, em ordem. */
+  decepadas?: readonly Decepada[];
+  closes?: readonly Close[];
 }
 
 const ROTEIROS: Partial<Record<`${Tipo}-${Tipo}`, Roteiro>> = {
@@ -109,7 +140,24 @@ export function roteiroPara(atacante: Tipo, vitima: Tipo): Roteiro | null {
   return ROTEIROS[`${atacante}-${vitima}`] ?? null;
 }
 
+const prontas = new Map<string, Roteiro>();
+
+/**
+ * A cena de uma captura. No en passant, a vítima não está na casa de destino.
+ * `cortes`: quem perde perde também um braço ou a cabeça. `finaliza`: a cena própria da peça que venceu.
+ */
+export function roteiroDaCaptura({ peca, para, capturada }: Pick<Lance, 'peca' | 'para' | 'capturada'>, cortes: boolean, finaliza: boolean): Roteiro | null {
+  const base = capturada && roteiroPara(peca, capturada.peca);
+  if (!base) return null;
+  if (!cortes) return base;
+  const dePassagem = capturada.casa !== para;
+  const chave = `${peca}-${capturada.peca}-${finaliza}-${dePassagem}`;
+  const pronta = prontas.get(chave) ?? (finaliza ? montarFinalizacao(base, peca, capturada.peca, dePassagem) : comCorte(base, peca, capturada.peca));
+  prontas.set(chave, pronta);
+  return pronta;
+}
+
 /** A cena final: quem dá o xeque-mate derruba o rei. */
-export function roteiroDoMate(algoz: Exclude<Tipo, 'rei'>): Roteiro {
-  return MATES[algoz];
+export function roteiroDoMate(algoz: Exclude<Tipo, 'rei'>, completo = false): Roteiro {
+  return (completo ? MATES_COMPLETOS : MATES)[algoz];
 }

@@ -11,6 +11,8 @@ const GRAVACOES = {
   esmagar: { arquivos: ['esmagar-1', 'esmagar-2'], volume: 1 },
   tinir: { arquivos: ['tinir-1', 'tinir-2'], volume: 0.7 },
   coroa: { arquivos: ['coroa-1'], volume: 0.75 },
+  elmo: { arquivos: ['elmo-1', 'elmo-2'], volume: 0.95 },
+  decepar: { arquivos: ['decepar-1', 'decepar-2'], volume: 0.95 },
   queda: { arquivos: ['queda-1', 'queda-2'], volume: 1 },
   passo: { arquivos: ['passo-1', 'passo-2', 'passo-3'], volume: 0.5 },
   casco: { arquivos: ['casco-1', 'casco-2', 'casco-3', 'casco-4'], volume: 0.75 },

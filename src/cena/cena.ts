@@ -24,7 +24,7 @@ import {
 import { caprichar } from '../duelo/acabamento';
 import { type Combate, Palco } from '../duelo/palco';
 import type { Preferencias } from '../duelo/preferencias';
-import { roteiroDoMate, roteiroPara } from '../duelo/roteiro';
+import { roteiroDoMate, roteiroDaCaptura } from '../duelo/roteiro';
 import type { Som } from '../duelo/som';
 import type { Estado } from '../partida/partida';
 import type { Casa, Cor, Lance, PecaNaCasa } from '../regras/regras';
@@ -162,6 +162,7 @@ export class Cena {
     preferencias: Preferencias,
     aoDuelar: (sim: boolean) => void,
     aoCapturar: () => void,
+    finaliza = false,
   ): Promise<void> {
     const peca = this.pecas.get(lance.de);
     if (!peca) return;
@@ -171,13 +172,27 @@ export class Cena {
     this.pecas.set(lance.para, peca);
 
     // Ponto único de captura: havendo roteiro para o par de peças, há duelo.
-    const roteiro = lance.capturada && roteiroPara(lance.peca, lance.capturada.peca);
+    const roteiro = roteiroDaCaptura(lance, preferencias.violencia === 'completa', finaliza);
     if (vitima && roteiro && this.palco && preferencias.duelos !== 'desligados') {
       const { x, z } = casaParaPosicao(lance.para);
       const outras = [...this.pecas.values()].filter((p) => p !== peca);
-      const combate = { roteiro, cor: lance.cor, atacante: peca, vitima, destino: new Vector3(x, 0, z), outras, aoDerrotar: aoCapturar, medir: this.medir };
-      await this.duelar(this.palco, combate, preferencias, aoDuelar);
-      this.trocarPromovido(lance, peca);
+      const surge = lance.promocao && this.modelos.peca(lance.promocao, lance.cor);
+      if (surge) {
+        surge.position.set(x, 0, z);
+        surge.visible = false;
+        this.grupoPecas.add(surge);
+      }
+      const combate = { roteiro, surge, cor: lance.cor, atacante: peca, vitima, destino: new Vector3(x, 0, z), outras, aoDerrotar: aoCapturar, medir: this.medir };
+      try {
+        await this.duelar(this.palco, combate, preferencias, aoDuelar);
+      } finally {
+        if (surge) {
+          surge.visible = true;
+          this.grupoPecas.remove(peca);
+          this.pecas.set(lance.para, surge);
+          this.pedirDesenho();
+        }
+      }
       return;
     }
 
@@ -217,7 +232,7 @@ export class Cena {
       return;
     }
     const outras = [...this.pecas.values()].filter((p) => p !== atacante && p !== rei);
-    const combate = { roteiro: roteiroDoMate(algoz.tipo), cor: algoz.cor, atacante, vitima: rei, destino: atacante.position.clone(), outras, aoDerrotar: () => undefined, medir: this.medir, deitar };
+    const combate = { roteiro: roteiroDoMate(algoz.tipo, preferencias.violencia === 'completa'), cor: algoz.cor, atacante, vitima: rei, destino: atacante.position.clone(), outras, aoDerrotar: () => undefined, medir: this.medir, deitar };
     await this.duelar(this.palco, combate, preferencias, aoDuelar);
   }
 

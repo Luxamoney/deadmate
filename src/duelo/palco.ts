@@ -3,12 +3,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { type AreaLivre, encaixar, subirImagem } from '../cena/enquadramento';
 import { afinarTexturas } from '../cena/modelos';
 import type { Cor } from '../regras/regras';
-import { Acabamento } from './acabamento';
 import { moldeSemArmas } from './armadura';
 import type { Aura } from './aura';
 import type { Lutador } from './boneco';
+import { DE_ARMADURA, DE_CORPO, DE_CRUZADO } from './corte';
 import { Cruzado } from './cruzado';
 import { Duelista } from './duelista';
+import { Ferimentos } from './ferimentos';
 import { ALTURA, Guerreiro } from './guerreiro';
 import { Estouro, Fumaca, Transformacao } from './luzes';
 import { Majestade } from './majestade';
@@ -30,10 +31,11 @@ const ESCALA = 1.2 / ALTURA;
 const FOV_DO_DUELO = 40;
 const APROXIMAR = 0.42;
 const AFASTAR = 0.45;
+/** Quanto a arma se atrasa, presa no corpo, logo depois do golpe final. */
+const PRESA = 0.1;
 const DURACAO_DO_CLARAO = 0.1;
 const POEIRA = '#7d674c';
 const FUMACA = '#a0968a';
-const NEVOA_DE_SANGUE = '#5e0808';
 /** Com quanta antecedência os sons são agendados, para caírem no instante do golpe. */
 const ANTECEDENCIA = 0.15;
 /** Velocidade da cena logo depois do golpe final. */
@@ -48,7 +50,7 @@ const suave = (t: number) => t * t * (3 - 2 * t);
 const trecho = (t: number, de: number, ate: number) => MathUtils.clamp((t - de) / (ate - de), 0, 1);
 
 const gravacaoDe = (a: Acontecimento): Gravacao | null =>
-  a.tipo === 'choque' ? a.som : a.tipo === 'golpe' ? (a.som ?? 'corte') : a.tipo === 'jorro' ? (a.som ?? null) : a.tipo;
+  a.tipo === 'choque' ? a.som : a.tipo === 'golpe' ? (a.som ?? 'corte') : a.tipo === 'jorro' ? (a.som ?? null) : a.tipo === 'arrasto' ? 'deslizar' : a.tipo;
 
 export interface Vista {
   posicao: Vector3;
@@ -65,6 +67,8 @@ export interface Combate {
   vitima: Mesh;
   destino: Vector3;
   outras: Mesh[];
+  /** O peão que captura e promove já se ergue como a nova peça. */
+  surge?: Mesh;
   /** Chamado antes de cada quadro, para ajustar a nitidez ao que o aparelho aguenta. */
   medir(posando: boolean): void;
   /** Chamada uma vez, quando o derrotado cai ou quando o duelo é pulado. */
@@ -95,9 +99,9 @@ export class Palco {
   private readonly rastros: Record<Cor, Rastro> = { brancas: new Rastro('#8fc4ff'), pretas: new Rastro('#ff8a70') };
   /** Efeitos que são só da rainha ou só do rei. */
   private readonly auras = new Map<Lutador, Aura>();
-  private readonly acabamentos = new Map<Lutador, Acabamento>();
   private readonly rachadura = new Rachadura();
   private readonly estouro = new Estouro();
+  private readonly ferimentos: Ferimentos;
   private readonly passagens = [new Transformacao(), new Transformacao()] as const;
   private readonly luz = new PointLight('#ffb066', 0, 5, 1.6);
   private readonly neblina = new Fog('#140d09', SEM_NEBLINA, SEM_NEBLINA + 1);
@@ -142,10 +146,11 @@ export class Palco {
         this.fumaca.soltar(lugar, 2, 0.3, POEIRA, 0.4, 0.6);
       };
     }
+    this.ferimentos = new Ferimentos(this.particulas, this.fumaca, this.estouro, this.som);
     for (const cor of ['brancas', 'pretas'] as const) {
-      for (const l of [this.guerreiros, this.cruzados, this.pesados, this.religiosos, this.duelistas, this.soberanos]) {
-        this.acabamentos.set(l[cor], new Acabamento(l[cor].raiz, cor, l[cor].peito()));
-      }
+      for (const l of [this.guerreiros, this.pesados, this.religiosos]) this.ferimentos.preparar(l[cor], cor, DE_ARMADURA);
+      for (const l of [this.duelistas, this.soberanos]) this.ferimentos.preparar(l[cor], cor, DE_CORPO);
+      this.ferimentos.preparar(this.cruzados[cor], cor, DE_CRUZADO);
     }
     // Luz e neblina ficam sempre na cena: ligá-las só no duelo obrigaria a refazer todos os materiais.
     this.cena.add(this.luz);
@@ -182,9 +187,11 @@ export class Palco {
     for (const l of lutadores) l.raiz.scale.setScalar(0.001);
     // Escondido sob o tabuleiro: só precisa ser compilado.
     for (const [l, a] of this.auras) a.avancar(0.02, 0.06, l as Nobre, this.camera.quaternion);
+    this.ferimentos.aquecer(true);
     this.cena.add(...elenco);
     this.desenhar();
     this.cena.remove(...elenco);
+    this.ferimentos.aquecer(false);
     for (const l of lutadores) l.corpo();
     this.fumaca.limpar();
     this.estouro.limpar();
@@ -199,6 +206,7 @@ export class Palco {
     return [
       this.arena,
       this.particulas.grupo,
+      this.ferimentos.grupo,
       this.fumaca.grupo,
       this.estouro.sprite,
       this.rastros.brancas.malha,
@@ -244,11 +252,13 @@ export class Palco {
     const direitaDoAtacante = lado.dot(new Vector3(-eixo.z, 0, eixo.x)) > 0;
     const espelho = direitaDoAtacante === (roteiro.direita === 'atacante') ? 1 : -1;
     const escondidas = c.outras.filter((p) => p.visible && this.atrapalha(p.position, centro, lado, roteiro.abertura));
+    const chegada = c.surge ?? c.atacante;
+    const escalaDaChegada = chegada.scale.x;
     const escalas = [c.atacante.scale.x, c.vitima.scale.x] as const;
     this.cena.add(...elenco);
     this.particulas.limpar();
     this.fumaca.limpar();
-    for (const l of [atacante, vitima]) this.acabamentos.get(l)?.limpar();
+    this.ferimentos.comecar(atacante, vitima, roteiro.atacante.quem, preferencias.violencia);
 
     try {
       let t = inicio;
@@ -259,10 +269,21 @@ export class Palco {
       let pousou = false;
       let entraram = false;
       let deitou = false;
+      let giroDoGolpe = 0;
+      let arrastaAte = -1;
       const fila = roteiro.acontecimentos.filter((a) => a.em >= inicio);
-      const sons = roteiro.acontecimentos.filter((a) => a.em >= inicio);
+      const decepadas = (roteiro.decepadas ?? []).filter((d) => d.em >= inicio);
+      const sons = [
+        ...roteiro.acontecimentos.map((a) => ({ em: a.em, som: gravacaoDe(a) })),
+        ...(roteiro.decepadas ?? []).map((d) => ({ em: d.em, som: d.esmaga ? ('esmagar' as const) : ('decepar' as const) })),
+      ].filter((s) => s.em >= inicio).sort((a, b) => a.em - b.em);
       const total = roteiro.duracao;
-      const golpeFinal = roteiro.acontecimentos.find((a) => a.tipo === 'golpe')?.em ?? total;
+      const golpe = roteiro.acontecimentos.find((a) => a.tipo === 'golpe');
+      const golpeFinal = golpe?.em ?? total;
+      // Quem é arrastado leva a câmera junto antes de cair.
+      const acompanha = roteiro.acontecimentos.find((a) => a.tipo === 'arrasto')?.em ?? golpeFinal;
+      const afunda = golpe?.tipo === 'golpe' && golpe.afunda;
+      const montados = [roteiro.atacante, roteiro.vitima].map((p) => p.quem === 'cruzado');
 
       const derrota = roteiro.acontecimentos.find((a) => a.tipo === 'queda' && !a.quem && a.em > golpeFinal)?.em ?? golpeFinal + 0.5;
       let derrotado = false;
@@ -299,31 +320,39 @@ export class Palco {
         vitima.raiz.position.y = -0.5 * suave(trecho(saida, 0.1, 0.8));
         this.particulas.secar(1 - trecho(saida, 0.3, 1));
         if (saida > 0.35) {
-          c.atacante.visible = true;
+          chegada.visible = true;
           if (!pousou) this.som.tocar('pousar', (AFASTAR * 0.3) / andamento);
           pousou = true;
-          c.atacante.position.copy(c.destino);
-          c.atacante.scale.setScalar(escalas[0] * Math.max(0.001, suave(trecho(saida, 0.35, 0.8))));
+          chegada.position.copy(c.destino);
+          chegada.scale.setScalar(escalaDaChegada * Math.max(0.001, suave(trecho(saida, 0.35, 0.8))));
         }
 
         // As poses são calculadas do lado certo e só depois espelhadas.
         this.arena.scale.x = 1;
         this.arena.updateMatrixWorld(true);
-        posarAtacante(t);
+        // A arma fica presa um instante no corpo, e o corpo gira a partir do lugar atingido.
+        posarAtacante(roteiro.decepadas || montados[0] ? t : t - PRESA * suave(trecho(t, golpeFinal, golpeFinal + 0.14)) * (1 - suave(trecho(t, golpeFinal + 0.14, golpeFinal + 0.5))));
+        vitima.raiz.rotation.y = Math.PI + (montados[1] ? 0 : giroDoGolpe * trecho(t, golpeFinal, golpeFinal + 0.07) * (1 - suave(trecho(t, golpeFinal + 0.07, golpeFinal + 0.42))));
         posarVitima(t);
+        if (afunda) vitima.afundar(suave(trecho(t, golpeFinal - 0.01, golpeFinal + 0.05)));
+        this.ferimentos.mover(t);
         this.arena.scale.x = espelho;
         this.arena.updateMatrixWorld(true);
 
         // Nada depois do golpe final é agendado antes dele, porque ele muda o ritmo da cena.
         while (sons[0] && sons[0].em - t <= ANTECEDENCIA && !(sons[0].em > golpeFinal && t < golpeFinal)) {
           const s = sons.shift()!;
-          const gravacao = gravacaoDe(s);
-          if (gravacao) this.som.tocar(gravacao, (s.em - t) / andamento);
+          if (s.som) this.som.tocar(s.som, (s.em - t) / andamento);
         }
 
         while (fila[0] && fila[0].em <= t) {
           const a = fila.shift()!;
-          this.acontecer(a, atacante, vitima, eixo);
+          const ferida = this.acontecer(a, atacante, vitima, eixo, t, !!roteiro.decepadas?.length);
+          if (ferida && a.tipo === 'golpe' && !roteiro.decepadas) {
+            const lado = ferida.clone().sub(vitima.peito()).dot(new Vector3(eixo.z, 0, -eixo.x));
+            giroDoGolpe = espelho * MathUtils.clamp(lado * 4, -0.2, 0.2);
+          }
+          if (a.tipo === 'arrasto') arrastaAte = a.ate;
           if (a.tipo === 'choque') tremor = Math.max(tremor, a.som === 'espada' ? 0.45 : a.som === 'martelo' ? 0.9 : 0.65);
           if (a.tipo === 'casco') tremor = Math.max(tremor, 0.22);
           if (a.tipo === 'queda') tremor = Math.max(tremor, 0.4 * (a.peso ?? 1));
@@ -337,6 +366,14 @@ export class Palco {
             if (preferencias.clarao) claraoAte = real + DURACAO_DO_CLARAO;
           }
         }
+        while (decepadas[0] && decepadas[0].em <= t) {
+          const d = decepadas.shift()!;
+          this.ferimentos.decepar(d, t);
+          tremor = Math.max(tremor, 0.8);
+          pausa = Math.max(pausa, d.pausa ?? 0);
+        }
+        if (t < arrastaAte) this.ferimentos.arrastar();
+        this.ferimentos.avancar(t, ritmo);
         if (t >= derrota) derrotar();
         this.particulas.avancar(ritmo);
         this.fumaca.avancar(ritmo);
@@ -346,7 +383,8 @@ export class Palco {
           if (aura) {
             if (!entraram) aura.entrar(l.peito());
             aura.avancar(ritmo, dt, l as Nobre, this.camera.quaternion);
-          } else this.rastros[cor].avancar(ritmo, l.pontoDaArma(0.6), l.pontoDaArma(1));
+          } else if (this.ferimentos.semArma(l)) this.rastros[cor].limpar();
+          else this.rastros[cor].avancar(ritmo, l.pontoDaArma(0.6), l.pontoDaArma(1));
         }
         entraram = true;
         const brilho = this.estouro.avancar(dt);
@@ -359,12 +397,18 @@ export class Palco {
         const proximidade = suave(trecho(real, 0, APROXIMAR)) * (1 - suave(saida));
         // Depois do golpe final, a câmera acompanha quem cai.
         const queda = suave(trecho(t, golpeFinal, golpeFinal + 0.45));
-        const foco = centro.clone().addScaledVector(eixo, (roteiro.recuo ?? 0.26) * queda);
+        const foco = centro.clone().addScaledVector(eixo, (roteiro.recuo ?? 0.26) * suave(trecho(t, acompanha, acompanha + 0.45)));
+        let perto = 0;
+        for (const f of roteiro.closes ?? []) {
+          const quanto = suave(trecho(t, f.em, f.em + 0.14)) * (1 - suave(trecho(t, f.ate - 0.3, f.ate)));
+          perto += quanto * f.perto;
+          foco.lerp(vitima.peito().setY(0), quanto * 0.75);
+        }
         // O fundo escurece com a distância e deixa os lutadores em destaque.
         const longe = this.camera.position.distanceTo(centro);
         this.neblina.near = proximidade > 0.02 ? longe + 0.7 + (1 - proximidade) * 14 : SEM_NEBLINA;
         this.neblina.far = this.neblina.near + 4.5;
-        this.filmar(vistaDoTabuleiro(), foco, lado, proximidade, t / total, tremor, real, roteiro.abertura * (this.auras.has(vitima) && !roteiro.recuo ? 1 - 0.14 * queda : 1));
+        this.filmar(vistaDoTabuleiro(), foco, lado, proximidade, t / total, tremor, real, roteiro.abertura * (1 - perto) * (this.auras.has(vitima) && !roteiro.recuo ? 1 - 0.14 * queda : 1), perto);
         if (queda > 0) this.enquadrarFim([atacante, vitima], vistaDoTabuleiro().livre, dt, proximidade);
         this.desenhar();
         this.clarear(real < claraoAte ? vitima.peito() : null);
@@ -374,6 +418,8 @@ export class Palco {
     } finally {
       this.clarear(null);
       this.cena.remove(...elenco);
+      this.ferimentos.limpar();
+      vitima.afundar(0);
       if (this.pulado) this.som.parar();
       this.particulas.limpar();
       this.fumaca.limpar();
@@ -391,6 +437,7 @@ export class Palco {
         peca.scale.setScalar(escalas[i]!);
       }
       c.atacante.position.copy(c.destino);
+      c.surge?.scale.setScalar(escalaDaChegada);
       c.deitar?.();
     }
   }
@@ -422,7 +469,7 @@ export class Palco {
     return [guerreiro, (t) => guerreiro.posar(trilha(t))];
   }
 
-  private acontecer(a: Acontecimento, atacante: Lutador, vitima: Lutador, eixo: Vector3): void {
+  private acontecer(a: Acontecimento, atacante: Lutador, vitima: Lutador, eixo: Vector3, t: number, decepa: boolean): Vector3 | null {
     const outro = 'quem' in a && a.quem === 'vitima' ? atacante : vitima;
     const autor = outro === vitima ? atacante : vitima;
     const sentido = eixo.clone().multiplyScalar(autor === atacante ? 1 : -1);
@@ -438,28 +485,15 @@ export class Palco {
         break;
       }
       case 'golpe': {
-        const peito = vitima.peito();
-        this.particulas.sangrar(peito.clone().addScaledVector(eixo, -0.08), eixo);
-        this.particulas.faiscar(peito, eixo, 30);
-        this.estouro.estourar(peito, 0.6, '#ffd9b0');
-        this.fumaca.soltar(peito, 6, 0.5, NEVOA_DE_SANGUE, 0.32, 0.9);
-        this.acabamentos.get(vitima)?.abrir(1);
-        this.acabamentos.get(atacante)?.abrir(0.3);
-        this.auras.get(atacante)?.vencer(peito, eixo);
-        const caindo = this.auras.get(vitima);
-        if (caindo) {
-          caindo.morrer(peito, eixo);
-          this.estouro.estourar(peito, 1.2, '#ffd9b0');
-        }
-        break;
+        // Quem perdeu algo sangra pelo corte; aqui é só o contato do aço.
+        const lugar = !decepa || a.ferida ? this.ferimentos.ferir(eixo, t, a.ferida) : this.ferimentos.encostar(eixo);
+        this.auras.get(atacante)?.vencer(lugar, eixo, decepa || !!a.ferida);
+        this.auras.get(vitima)?.morrer(lugar, eixo);
+        return lugar;
       }
-      case 'jorro': {
-        const peito = vitima.peito();
-        this.particulas.sangrar(peito, eixo.clone().multiplyScalar(0.7).setY(0.35), a.quantas);
-        this.estouro.estourar(peito, 0.5, '#ff5a3c');
-        this.fumaca.soltar(peito, 5, 0.6, NEVOA_DE_SANGUE, 0.4, 1);
+      case 'jorro':
+        this.ferimentos.jorrar(eixo, a.quantas, t);
         break;
-      }
       case 'queda': {
         const peso = a.peso ?? 1;
         const chao = (a.quem ? autor : vitima).peito().setY(0.06);
@@ -467,10 +501,9 @@ export class Palco {
         this.particulas.espalhar(chao, Math.round(22 * peso), 1.05);
         if (a.racha) this.rachadura.abrir(chao);
         const caido = a.quem ? undefined : this.auras.get(vitima);
-        if (caido) {
-          caido.tombar(chao);
-          this.particulas.empocar(chao);
-        }
+        caido?.tombar(chao);
+        // Só o corpo inteiro no chão forma poça; joelhos, não.
+        if (!a.quem && peso >= 1) this.particulas.empocar(chao, caido || this.ferimentos.tem('cabeca') ? 0.52 : 0.42);
         break;
       }
       case 'casco': {
@@ -483,6 +516,7 @@ export class Palco {
         for (const l of [atacante, vitima]) this.fumaca.soltar(l.peito().setY(0.03), 1, 0.25, POEIRA, 0.35, 0.7);
         break;
     }
+    return null;
   }
 
   /**
@@ -504,16 +538,16 @@ export class Palco {
     return aFrente > -0.3 ? deLado < 1.5 * abertura : Math.hypot(aFrente, deLado) < 1.25 * abertura;
   }
 
-  private filmar(tabuleiro: Vista, centro: Vector3, lado: Vector3, proximidade: number, andamento: number, tremor: number, real: number, abertura: number): void {
+  private filmar(tabuleiro: Vista, centro: Vector3, lado: Vector3, proximidade: number, andamento: number, tremor: number, real: number, abertura: number, perto = 0): void {
     const tanV = Math.tan(MathUtils.degToRad(FOV_DO_DUELO / 2));
     const distancia = Math.max(0.76 / (tanV * this.camera.aspect), 0.92 / tanV) * abertura * (1 - 0.1 * andamento);
     const direcao = lado.clone().applyAxisAngle(new Vector3(0, 1, 0), (andamento - 0.5) * 0.3);
-    const perto = centro.clone().addScaledVector(direcao, distancia * 0.96);
+    const onde = centro.clone().addScaledVector(direcao, distancia * 0.96);
     // Câmera baixa, na altura do peito, como a de quem está no meio da briga.
-    perto.y = distancia * 0.13 + 0.34;
-    const alvoPerto = centro.clone().setY(0.5 * abertura);
+    onde.y = distancia * 0.13 + 0.34;
+    const alvoPerto = centro.clone().setY(0.5 * abertura + perto * 0.9);
 
-    this.camera.position.lerpVectors(tabuleiro.posicao, perto, proximidade);
+    this.camera.position.lerpVectors(tabuleiro.posicao, onde, proximidade);
     const alvo = tabuleiro.alvo.clone().lerp(alvoPerto, proximidade);
     // Ondas de períodos diferentes: treme como uma câmera na mão, sem saltos.
     const forca = (tremor * tremor * 0.055 + 0.004 * proximidade) * abertura;

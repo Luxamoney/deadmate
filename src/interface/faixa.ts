@@ -36,7 +36,12 @@ export interface Faixa {
   raiz: HTMLElement;
   /** Aparece por um instante e some sozinha; chamar de novo recomeça. */
   mostrar(): void;
+  /** No duelo ela fica embaixo dos lutadores; no tabuleiro, longe do placar de quem joga. */
+  noDuelo(sim: boolean): void;
 }
+
+/** Faixa que apareceu há menos que isto ainda não foi vista: muda de lugar em vez de sumir. */
+const RECENTE = 200;
 
 export function criarFaixa(texto: string): Faixa {
   const raiz = document.createElement('div');
@@ -45,10 +50,15 @@ export function criarFaixa(texto: string): Faixa {
   const letreiro = raiz.querySelector('p')!;
   letreiro.textContent = '\u00a0';
   let animacao: Animation | undefined;
+  let duelando = false;
+  const apagar = () => (letreiro.textContent = '\u00a0');
+  const posicionar = () => raiz.classList.toggle('no-duelo', duelando);
   return {
     raiz,
     mostrar() {
       animacao?.cancel();
+      // Uma captura pode interromper a mudança de lugar da anterior.
+      posicionar();
       letreiro.textContent = texto;
       const parada = matchMedia('(prefers-reduced-motion: reduce)').matches;
       animacao = raiz.animate(
@@ -60,7 +70,30 @@ export function criarFaixa(texto: string): Faixa {
         ],
         DURACAO,
       );
-      animacao.onfinish = () => (letreiro.textContent = '\u00a0');
+      animacao.onfinish = apagar;
+    },
+    noDuelo(sim) {
+      duelando = sim;
+      const mostrando = animacao?.playState === 'running';
+      if (sim || !mostrando || Number(animacao!.currentTime) < RECENTE) {
+        if (sim) animacao?.cancel();
+        posicionar();
+        return;
+      }
+      // Os painéis estão voltando para o lugar dela: sai antes de cobri-los e termina de ser lida em cima.
+      const resta = DURACAO - Number(animacao!.currentTime);
+      const { opacity } = getComputedStyle(raiz);
+      animacao!.cancel();
+      animacao = raiz.animate([{ opacity }, { opacity: 0 }], 140);
+      animacao.onfinish = () => {
+        posicionar();
+        if (resta < 500) {
+          apagar();
+          return;
+        }
+        animacao = raiz.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], resta);
+        animacao.onfinish = apagar;
+      };
     },
   };
 }

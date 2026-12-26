@@ -247,7 +247,12 @@ export class Realeza implements Aura {
   }
 
   /** O golpe final dela: dois cortes cruzados, uma chuva de pétalas e seis espadas de luz que caem em volta do derrotado. */
-  vencer(peito: Vector3, eixo: Vector3): void {
+  vencer(peito: Vector3, eixo: Vector3, contido = false): void {
+    if (contido) {
+      this.selo.abrir(peito.clone().addScaledVector(eixo, 0.1), 1.5);
+      this.petalas.soltar(peito, eixo, 34, 2.2, 1.1);
+      return;
+    }
     this.lua(peito, Math.PI * 0.27, 1.02, 0.42);
     this.lua(peito, Math.PI * 0.73, 1.02, 0.42, 0.055);
     this.estrelas[0]!.brilhar(peito, 0.75, 0.38, 0.2);

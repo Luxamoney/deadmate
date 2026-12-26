@@ -1,3 +1,4 @@
+import { motivoDaFinalizacao } from '../duelo/quando';
 import {
   escreverLance,
   lerLance,
@@ -33,7 +34,7 @@ export interface Estado extends Situacao {
 
 export type Evento =
   | { tipo: 'estado'; estado: Estado }
-  | { tipo: 'lance'; lance: Lance }
+  | { tipo: 'lance'; lance: Lance; /** A captura merece uma finalização. */ finaliza: boolean }
   | { tipo: 'posicao'; pecas: PecaNaCasa[] }
   /** O outro aparelho mandou um lance que as regras não aceitam. */
   | { tipo: 'invalido' };
@@ -232,7 +233,7 @@ export class Partida {
     this.selecionada = null;
     this.animando = true;
     this.avisarEstado();
-    this.emitir({ tipo: 'lance', lance });
+    this.emitir({ tipo: 'lance', lance, finaliza: motivoDaFinalizacao(this.lances) !== null });
     return true;
   }
 

@@ -201,13 +201,13 @@ export abstract class Nobre extends Boneco implements Lutador {
   }
 
   /** Correntes de três ossos presas a `ancora`. `ponta` é o comprimento do último osso. */
-  protected pendurar(nomes: string[], ancora: string, ponta: number, foras?: Vector3[]): Panos {
+  protected pendurar(nomes: string[], ancora: string, ponta: number, foras?: Vector3[], solto = false): Panos {
     const topo = this.osso(ancora).lugar;
     const correntes = nomes.map((nome) => {
       const nos = [1, 2, 3].map((i) => this.osso(`${nome}_${i}`).lugar.clone().sub(topo));
       return [...nos, nos[2]!.clone().add(new Vector3(0, ponta, 0).applyQuaternion(this.osso(`${nome}_3`).giro))];
     });
-    return { nomes, ancora, saia: new Saia(correntes, foras), direcoes: correntes.map((c) => c.slice(1).map((p, i) => p.clone().sub(c[i]!).normalize())) };
+    return { nomes, ancora, saia: new Saia(correntes, foras, solto), direcoes: correntes.map((c) => c.slice(1).map((p, i) => p.clone().sub(c[i]!).normalize())) };
   }
 
   protected aqui(osso: string): Vector3 {
